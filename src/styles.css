@@ -1341,3 +1341,35 @@ body{font-size:var(--text-body);background:var(--bg)}
   .bottom-nav-item{min-height:52px}
   .icon-button{min-width:44px;min-height:44px}
 }
+
+/* UI/UX 健檢修正 */
+/* 1. Hero 文字襯底，倒數唯一強調 */
+.hero-cover-copy{background:rgba(255,255,255,.72);backdrop-filter:blur(8px);border-radius:var(--radius-lg);margin:var(--space-3);padding:var(--space-4)}
+.hero-cover.has-cover .hero-cover-copy{color:var(--ink)}
+.hero-tags span{background:transparent;border:0;box-shadow:none;padding:6px 4px;color:var(--ink-soft)}
+.hero-cover .hero-countdown{background:var(--accent)!important;color:#fff;border-radius:999px;padding:8px 16px}
+/* 2. 收集箱降密度：地址備註截斷、次要操作收進 ⋯ */
+.saved-body p{font-size:13px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.saved-body .item-address{-webkit-line-clamp:1}
+.saved-body small{font-size:12px}
+.spot-rating{font-size:13px}
+.more-actions{position:relative}
+.more-actions summary{list-style:none;cursor:pointer;min-width:44px;min-height:44px;display:grid;place-items:center;border:1px solid #e3d3d7;border-radius:var(--radius-sm);background:#fff;color:var(--ink-soft);font-size:18px}
+.more-actions summary::-webkit-details-marker{display:none}
+.more-actions-menu{position:absolute;right:0;bottom:52px;z-index:6;display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-lift);padding:8px;min-width:150px}
+.more-actions-menu .mini-btn{justify-content:flex-start;border:0;width:100%}
+/* 3. 小字下限 */
+.item-address,.map-card-meta,.timeline-card small,.travel-note{font-size:12.5px}
+.timeline-card p,.map-card-body b{font-size:14px}
+/* 5. 佔位圖統一淡粉色塊＋分類字 */
+.spot-hero-placeholder{background:#f9dde4;color:var(--accent-deep);display:grid;place-items:center;gap:4px}
+.spot-hero-placeholder span{font-family:var(--serif);font-size:22px;letter-spacing:.3em;font-weight:600}
+.spot-hero-placeholder small{font-size:12px;color:var(--ink-soft)}
+/* 4. 手機頂欄去擁擠 */
+@media(max-width:860px){
+  .crumb{display:none}
+  .logout-btn span{display:none}
+  .logout-btn{min-width:44px;justify-content:center;padding:10px}
+  .hero-cover-copy{margin:var(--space-2);padding:var(--space-3)}
+  .saved-body p{font-size:13px}
+}

@@ -368,7 +368,7 @@ export default function App() {
     </aside>
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
     <main className="main">
-      <header className="topbar">{(canGoBack||page!=='home')&&<button type="button" className="back-btn" onClick={goBack} aria-label="返回上一頁"><ChevronLeft size={20}/><span>返回</span></button>}<button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button><button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
+      <header className="topbar">{(canGoBack||page!=='home')&&<button type="button" className="back-btn" onClick={goBack} aria-label="返回上一頁"><ChevronLeft size={20}/><span>返回</span></button>}<button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button><button className="login-btn logout-btn" onClick={()=>signOut()} aria-label="登出"><LogOut size={15}/><span>登出</span></button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
       <div className="content page-enter" key={`${trip.id}-${page}`}>
         {page==='home'&&<Home trip={trip} dates={dates} setPage={setPage} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles}/>}
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText}/>}
@@ -870,7 +870,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
         <div className="spot-hero">
           {showImage
             ?<img className="spot-hero-img" src={x.image} alt={x.title||'景點圖片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setBrokenImages(prev=>({...prev,[x.id]:true}))}/>
-            :<div className="spot-hero-placeholder"><CatIcon size={54}/><span>{(x.title||'♡').slice(0,1)}</span>{fetchingImages[x.id]&&<small>找圖片中…</small>}</div>}
+            :<div className="spot-hero-placeholder"><span>{x.category||'情報'}</span>{fetchingImages[x.id]&&<small>找圖片中…</small>}</div>}
           <div className="spot-hero-tags"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}</div>
           {showImage&&x.imageSource&&<span className="spot-image-source">圖片：{x.imageSource}</span>}
           <button className="icon-button spot-delete" onClick={()=>del(x.id)} aria-label="刪除"><Trash2 size={15}/></button>
@@ -903,10 +903,12 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
           </div>}
         </div>
         <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a>
-          {isMember&&isGuideLink(x)&&<button type="button" className="mini-btn guide-move-btn" onClick={()=>moveGuides([x.id])}><BookmarkPlus size={12}/> 移至備忘</button>}
-          {isMember&&<><button type="button" className="mini-btn" onClick={()=>{setImageEditId(imageEditId===x.id?null:x.id);setImageUrlDraft('')}}><ImagePlus size={12}/> 換圖片</button>
+          {isMember&&<details className="more-actions"><summary aria-label="更多操作">⋯</summary><div className="more-actions-menu">
+          {isGuideLink(x)&&<button type="button" className="mini-btn guide-move-btn" onClick={()=>moveGuides([x.id])}><BookmarkPlus size={12}/> 移至備忘</button>}
+          <button type="button" className="mini-btn" onClick={()=>{setImageEditId(imageEditId===x.id?null:x.id);setImageUrlDraft('')}}><ImagePlus size={12}/> 換圖片</button>
           <button type="button" className="mini-btn" disabled={fetchingImages[x.id]} onClick={()=>{setBrokenImages(prev=>({...prev,[x.id]:false}));patchLink(x.id,{image:'',imageSource:'',imageTried:false});fetchImageFor({...x,image:'',imageTried:false},true)}}><RefreshCw size={12}/> {fetchingImages[x.id]?'抓圖中…':'重新抓圖'}</button>
-          {multi.length<2&&<button type="button" className="mini-btn" onClick={()=>openSplit(x)}><Copy size={12}/> 拆分</button>}</>}
+          {multi.length<2&&<button type="button" className="mini-btn" onClick={()=>openSplit(x)}><Copy size={12}/> 拆分</button>}
+          </div></details>}
         </div>
         {imageEditId===x.id&&<div className="image-edit-panel">
           <input type="url" value={imageUrlDraft} onChange={e=>setImageUrlDraft(e.target.value)} placeholder="貼上圖片網址 https://..."/>
