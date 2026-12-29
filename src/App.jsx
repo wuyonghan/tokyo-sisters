@@ -5,6 +5,7 @@ import {
   MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock, UserPlus, Copy
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
+import { LAMB_IMAGE } from './lib/lamb-image'
 import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
 import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary } from './lib/inbox'
 import { TOKYO_TRIP_ID, tripDates, parseMembers, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
@@ -25,23 +26,7 @@ const AVATAR_CHOICES = ['🐰','🐻','🐱','🐶','🦊','🐼','🐨','🐸',
 const isImageAvatar = avatar => /^(https?:|data:image)/i.test(avatar || '')
 // 原創的粉色小羊雲朵標誌（通用幾何圖形繪製，非任何角色圖案）
 function LambMark({size=40, className=''}) {
-  return <svg className={`lamb-mark ${className}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="粉色小羊">
-    <ellipse cx="22" cy="52" rx="11" ry="7" fill="#f6c3d4" transform="rotate(-24 22 52)"/>
-    <ellipse cx="78" cy="52" rx="11" ry="7" fill="#f6c3d4" transform="rotate(24 78 52)"/>
-    <g fill="#fff">
-      <circle cx="34" cy="34" r="15"/><circle cx="50" cy="27" r="17"/><circle cx="66" cy="34" r="15"/>
-      <circle cx="27" cy="47" r="12"/><circle cx="73" cy="47" r="12"/>
-    </g>
-    <ellipse cx="50" cy="58" rx="24" ry="22" fill="#ffe9f0"/>
-    <circle cx="41" cy="56" r="3.2" fill="#6b4a56"/><circle cx="59" cy="56" r="3.2" fill="#6b4a56"/>
-    <circle cx="42.2" cy="54.8" r="1.1" fill="#fff"/><circle cx="60.2" cy="54.8" r="1.1" fill="#fff"/>
-    <ellipse cx="34" cy="64" rx="5.5" ry="3.4" fill="#f9b8cc"/><ellipse cx="66" cy="64" rx="5.5" ry="3.4" fill="#f9b8cc"/>
-    <path d="M46 64 Q50 68 54 64" stroke="#c66f8b" strokeWidth="2.4" fill="none" strokeLinecap="round"/>
-    <g transform="translate(70 22)">
-      <path d="M0 0 L-11 -7 Q-14 0 -11 7 Z" fill="#f28bb0"/><path d="M0 0 L11 -7 Q14 0 11 7 Z" fill="#f28bb0"/>
-      <circle r="3.6" fill="#e56b96"/>
-    </g>
-  </svg>
+  return <img className={`lamb-mark ${className}`} src={LAMB_IMAGE} width={size} height={size} alt="朋趣粉色小羊" draggable={false}/>
 }
 function Avatar({profile, size=30, fallback='♡'}) {
   const avatar = profile?.avatar || ''
