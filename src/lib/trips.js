@@ -6,7 +6,7 @@
 // 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
 import { mergeSeed, MEMBERS, normalizeDeletedSeedIds, sanitizeLinkFields } from './seed.js'
 import { normalizeImportedBatches } from './import-batch.js'
-import { normalizeLodging } from './features.js'
+import { normalizeLodging, normalizePackingByUser } from './features.js'
 import { normalizeMemberUsers } from './inbox.js'
 import { normalizeMemberIds } from './members.js'
 
@@ -93,6 +93,7 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     dayThemes: {},
     coverImage: '',
     packing: null,
+    packingByUser: {},
     exchangeRate: 0.21,
     lodging: null,
     memberUsers: {},
@@ -133,7 +134,9 @@ export function normalizeTrip(trip) {
     coverImage: (typeof trip.coverImage === 'string' && trip.coverImage.length <= 900000 &&
       (/^data:image\/(png|jpeg|webp);base64,/i.test(trip.coverImage) || /^https?:\/\//i.test(trip.coverImage)))
       ? trip.coverImage : '',
+    // 共用行李（舊資料的 packing 全部歸共用）；個人行李依 userId 分開存
     packing: Array.isArray(trip.packing) ? trip.packing : null,
+    packingByUser: normalizePackingByUser(trip.packingByUser),
     exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 10)
       ? Number(trip.exchangeRate) : 0.21,
     // 住宿設定（舊資料沒有 → null，每天顯示時才衍生出發/回住宿）

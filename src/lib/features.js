@@ -88,23 +88,77 @@ export const DEFAULT_PACKING = [
   ['雨傘', '其他'], ['水壺', '其他'], ['零食', '其他']
 ].map(([label, category], i) => ({ id: `pack-default-${i}`, label, category, done: false }))
 
-// packing 為 null/undefined（舊資料）→ 預設清單；陣列（包含空陣列）→ 照用
-export function normalizePacking(packing) {
-  if (!Array.isArray(packing)) return DEFAULT_PACKING.map(x => ({ ...x }))
+// 個人行李範本（精簡常見個人用品，第一次開啟才種子）
+export const DEFAULT_PERSONAL_PACKING = [
+  ['護照', '證件與金錢'], ['錢包', '證件與金錢'],
+  ['手機充電線', '電子用品'], ['行動電源（隨身攜帶）', '電子用品'], ['耳機', '電子用品'],
+  ['常備藥品', '藥品與盥洗'], ['盥洗用品', '藥品與盥洗'], ['保養品', '藥品與盥洗'],
+  ['換洗衣物', '衣物'], ['睡衣', '衣物']
+].map(([label, category], i) => ({ id: `pack-mine-${i}`, label, category, done: false }))
+
+function normalizePackingItems(packing) {
   return packing
     .filter(x => x && typeof x === 'object' && String(x.label || '').trim())
     .map((x, i) => ({
       id: String(x.id || `pack-${i}`),
       label: String(x.label).trim(),
       category: PACKING_CATEGORIES.includes(x.category) ? x.category : '其他',
-      done: Boolean(x.done)
+      done: Boolean(x.done),
+      ...(x.done && x.doneBy ? { doneBy: String(x.doneBy) } : {})
     }))
 }
 
+// 共用 packing 為 null/undefined（舊資料）→ 預設清單；陣列（包含空陣列）→ 照用
+export function normalizePacking(packing) {
+  if (!Array.isArray(packing)) return DEFAULT_PACKING.map(x => ({ ...x }))
+  return normalizePackingItems(packing)
+}
+
+// 個人行李 { [userId]: items }；舊資料沒有 → {}
+// 注意：key 不存在＝還沒種子範本；key 存在且為 []＝使用者刪光，不復活
+export function normalizePackingByUser(packingByUser) {
+  if (!packingByUser || typeof packingByUser !== 'object' || Array.isArray(packingByUser)) return {}
+  const out = {}
+  for (const [userId, items] of Object.entries(packingByUser)) {
+    if (userId && Array.isArray(items)) out[userId] = normalizePackingItems(items)
+  }
+  return out
+}
+
+// 某人的個人清單：還沒種子過 → 範本；種子過（包含刪光）→ 照存的
+export function personalPacking(trip, userId) {
+  const byUser = normalizePackingByUser(trip?.packingByUser)
+  if (!userId || !Object.prototype.hasOwnProperty.call(byUser, userId)) {
+    return DEFAULT_PERSONAL_PACKING.map(x => ({ ...x }))
+  }
+  return byUser[userId]
+}
+
+// 回傳套用個人清單後的新 trip（不動共用 packing、不動其他人的清單）
+export function withPersonalPacking(trip, userId, next) {
+  return {
+    ...trip,
+    packingByUser: { ...normalizePackingByUser(trip?.packingByUser), [userId]: normalizePackingItems(next || []) }
+  }
+}
+
+export function packingListProgress(list) {
+  const items = Array.isArray(list) ? list : []
+  const done = items.filter(x => x.done).length
+  return { done, total: items.length, percent: items.length ? Math.round((done / items.length) * 100) : 0 }
+}
+
 export function packingProgress(packing) {
-  const list = normalizePacking(packing)
-  const done = list.filter(x => x.done).length
-  return { done, total: list.length, percent: list.length ? Math.round((done / list.length) * 100) : 0 }
+  return packingListProgress(normalizePacking(packing))
+}
+
+// 勾選切換：勾起來記錄是誰勾的（doneBy），取消勾選清掉
+export function togglePackingItem(list, itemId, userId) {
+  return (list || []).map(x => {
+    if (x.id !== itemId) return x
+    if (x.done) { const { doneBy, ...rest } = x; return { ...rest, done: false } }
+    return { ...x, done: true, ...(userId ? { doneBy: userId } : {}) }
+  })
 }
 
 // ---------- 旅途模式／倒數 ----------

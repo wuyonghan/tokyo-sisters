@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   normalizeRate, expenseCurrency, toTWD, expenseTWD, parseCoordinates,
-  normalizePacking, packingProgress, timeToMinutes, initialNextIndex, countdownLabel,
+  normalizePacking, packingProgress, normalizePackingByUser, personalPacking,
+  withPersonalPacking, packingListProgress, togglePackingItem, DEFAULT_PERSONAL_PACKING, timeToMinutes, initialNextIndex, countdownLabel,
   haversineKm, formatKm, legEstimate, transitDirectionsUrl, nearestNeighborOrder, moveItem,
   normalizeLodging, lodgingPlace, dayStops, suggestLodgingName
 } from '../src/lib/features.js'
@@ -199,4 +200,40 @@ test2('timeOrderWarning 時間倒退提醒', () => {
   assert2.ok(timeOrderWarning([{ title: '午餐', time: '12:00' }], '10:00').includes('午餐'))
   assert2.equal(timeOrderWarning([{ title: '午餐', time: '12:00' }], '13:00'), '')
   assert2.equal(timeOrderWarning([{ title: '午餐', time: '中午' }], '10:00'), '')
+})
+
+test('行李個人/共用：舊 packing 歸共用，個人第一次種子範本', () => {
+  const trip = { packing: [{ id: 'a', label: '轉接頭', category: '電子用品', done: true }] }
+  assert.deepEqual(normalizePacking(trip.packing).map(x => x.label), ['轉接頭'])
+  const mine = personalPacking(trip, 'user-1')
+  assert.equal(mine.length, DEFAULT_PERSONAL_PACKING.length)
+  assert.ok(mine.some(x => x.label === '護照'))
+})
+
+test('行李個人/共用：互不影響、別人看不到我的、刪光不復活', () => {
+  let trip = { packing: [{ id: 's1', label: '共用雨傘', done: false }], packingByUser: {} }
+  trip = withPersonalPacking(trip, 'user-1', [{ id: 'm1', label: '我的藥', done: true }])
+  trip = withPersonalPacking(trip, 'user-2', [{ id: 'm2', label: '她的鞋', done: false }])
+  assert.deepEqual(personalPacking(trip, 'user-1').map(x => x.label), ['我的藥'])
+  assert.deepEqual(personalPacking(trip, 'user-2').map(x => x.label), ['她的鞋'])
+  assert.deepEqual(normalizePacking(trip.packing).map(x => x.label), ['共用雨傘'])
+  // 刪光個人清單 → 存空陣列，不再種子範本
+  trip = withPersonalPacking(trip, 'user-1', [])
+  assert.deepEqual(personalPacking(trip, 'user-1'), [])
+  assert.deepEqual(personalPacking(trip, 'user-2').map(x => x.label), ['她的鞋'])
+  assert.deepEqual(normalizePackingByUser(null), {})
+  assert.deepEqual(normalizePackingByUser({ u: 'bad', v: [{ label: 'x' }] }).u, undefined)
+})
+
+test('行李勾選記錄 doneBy、取消清掉；個人進度獨立', () => {
+  const list = [{ id: 'a', label: 'a', done: false }, { id: 'b', label: 'b', done: false }]
+  const checked = togglePackingItem(list, 'a', 'user-1')
+  assert.equal(checked[0].doneBy, 'user-1')
+  assert.deepEqual(packingListProgress(checked), { done: 1, total: 2, percent: 50 })
+  const unchecked = togglePackingItem(checked, 'a', 'user-2')
+  assert.equal(unchecked[0].done, false)
+  assert.equal('doneBy' in unchecked[0], false)
+  // normalize 保留 doneBy、未勾選不留
+  assert.equal(normalizePacking([{ label: 'x', done: true, doneBy: 'u1' }])[0].doneBy, 'u1')
+  assert.equal('doneBy' in normalizePacking([{ label: 'x', done: false, doneBy: 'u1' }])[0], false)
 })

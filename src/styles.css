@@ -1470,3 +1470,11 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 .travel-prev:disabled{opacity:.4}
 .bigtext-card{padding:64px 24px 32px;max-height:92dvh;overflow-y:auto}
 .bigtext-phrase{font-size:clamp(20px,6vw,30px);line-height:1.5;overflow-wrap:anywhere}
+
+/* 行李：個人 / 共用切換 */
+.packing-tabs{display:flex;gap:8px;background:#f9dde4;border-radius:16px;padding:4px;margin-bottom:16px}
+.packing-tabs button{flex:1;min-height:44px;border:0;border-radius:12px;background:transparent;color:var(--ink-soft);font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:all .2s ease}
+.packing-tabs button span{font-size:12px;background:#ffffff90;border-radius:9px;padding:2px 8px;color:var(--pink-600)}
+.packing-tabs button.active{background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(221,107,120,.14)}
+.packing-done-by{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft);flex-shrink:0}
+.packing-done-by img,.packing-done-by i{width:22px;height:22px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#f9dde4;font-style:normal;font-size:12px}

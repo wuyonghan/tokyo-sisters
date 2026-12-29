@@ -379,7 +379,7 @@ export default function App() {
         {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || (hasSupabase ? null : 'local-me')} memberIds={memberIds} profiles={memberProfiles} notify={setToast} canImport={isAdmin} saving={saving}/>}
         {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/></Suspense>}
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles} userId={user?.id || (hasSupabase ? null : 'local-me')} notify={setToast} saving={saving}/>}
-        {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip}/>}
+        {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip} userId={user?.id || (hasSupabase ? null : 'local-me')} profiles={memberProfiles}/>}
         {page==='notes'&&<Notes trip={trip} update={updateCurrentTrip} notify={setToast} saving={saving}/>}
       </div>
       <footer>MADE WITH LOVE ♡ &nbsp; 朋趣 PENGQU</footer>
