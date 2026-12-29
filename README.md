@@ -50,24 +50,41 @@ In Supabase Authentication → URL Configuration:
 - Add your deployed site URL, e.g. `https://YOUR-SITE.vercel.app/`
 - Add the deployed URL to Google Cloud's authorized redirect URI as shown by Supabase (usually `https://YOUR_PROJECT.supabase.co/auth/v1/callback`).
 
-## 3. Database
+## 3. Database 與權限控管
 
-The app stores one JSON workspace payload (data model v2) in `public.trip_workspace`:
-`{ version: 2, activeTripId, trips: [...] }`, where each trip carries its own
-title/destination/dates/members/itinerary/links/places/expenses/notes.
-No schema change is needed for multiple trips. Note that everyone who can log in
-shares **all** trips in the workspace; per-trip membership/permissions would
-require a schema + RLS redesign (one row per trip, member allowlists).
+雲端模式（有設定 Supabase）採 per-trip 權限控管，由 RLS 在資料庫層擋，
+不是只在畫面藏起來：
 
-舊版 v1 payload（`{ itinerary, links, places, expenses, notes }`，不論在
-localStorage 或 Supabase）載入時會自動遷移成 v2 的第一個行程
-（Tokyo Sisters 東京行，id `tokyo-sisters-2027`），使用者資料不遺失；
-seed 合併只套用到東京行，使用者刪掉東京行後不會被復活。
-下次儲存即把 v2 寫回同一列。
+- `profiles`：登入者名單（id / email / 名字 / 頭貼 / `is_admin`）。
+  第一次登入自動建列並跳出設定名字與頭貼；登入者可看全部名單。
+- `trips`：一個行程一列（`payload` 為該行程 JSON）。只有管理員看得到
+  全部；其他人只看得到被開放的行程。新增/刪除行程只有管理員；
+  被開放的成員可協作編輯該行程內容（情報按喜歡、加行程、記帳、備忘）。
+- `trip_access`：管理員在側邊欄「成員權限」勾選每個成員可看的行程。
+  對方要先用 Google 登入一次並設定名字，才會出現在名單裡。
+- 未登入看不到任何行程（登入畫面）；登入但尚未被開放任何行程會看到
+  空狀態。管理員由 `profiles.is_admin` 判定，前端 API 無法修改
+  （trigger 擋下），只能在 Supabase SQL Editor 手動調整。
+- 無 Supabase 的本機預覽模式維持原行為（localStorage、管理員視角）。
 
-`supabase/schema_additive.sql` creates that table if it does not exist. It includes basic authenticated-user RLS policies for a shared trip. **This is a starter policy, not a strict three-person allowlist.** Before inviting others, replace broad authenticated access with policies that allow only the three travellers' Supabase Auth user IDs.
+### SQL 執行順序（重要）
 
-Important: the previous project may already contain tables/schema. Do not run this SQL blindly against an existing database. Compare it with the current schema first. This script only manages `trip_workspace`, but it replaces policies with the same names on that table.
+1. 在 Supabase SQL Editor 執行 `supabase/permissions.sql`
+   （建表、RLS、把舊 `trip_workspace` 的行程與 profiles 遷移進新表、
+   設定管理員；可重複執行，遷移不覆蓋已存在的行程）。
+2. 部署新版前端，確認登入、行程、成員權限都正常。
+   （若先部署前端、還沒跑 SQL，前端會自動 fallback 讀舊
+   `trip_workspace` 繼續運作，權限管理按鈕會隱藏，所以順序互換也安全；
+   但遷移只搬第一次跑 SQL 當下的資料，期間不要用舊版前端改資料。）
+3. 最後執行 `supabase/permissions_lockdown.sql`，把舊 `trip_workspace`
+   鎖成只有管理員能讀寫，權限控管才算真正生效。舊表保留作備份。
+
+全新專案則依序執行 `supabase/schema_additive.sql`（舊表，可略過）、
+`permissions.sql`，部署後再跑 `permissions_lockdown.sql`；
+管理員第一次登入時若 `trips` 為空，會自動種下東京行。
+
+舊版 v1 payload（localStorage）載入時仍自動遷移成 v2 第一個行程；
+seed 合併只套用到東京行（見下方「Seed 合併行為」）。
 
 ## 4. 部署到 Vercel（Deploy）
 

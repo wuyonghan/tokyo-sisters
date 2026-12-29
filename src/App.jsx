@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays, CloudSun, MapPinned, Link2, Wallet, Heart, House,
   Menu, Plus, Trash2, ExternalLink, LogIn, LogOut, Sparkles, Plane,
-  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera
+  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
-import { loadTrip, saveTrip, loadLocal } from './lib/storage'
+import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
 import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary } from './lib/inbox'
 import { TOKYO_TRIP_ID, tripDates, parseMembers, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 
@@ -38,15 +38,27 @@ export default function App() {
   const [menuOpen,setMenuOpen] = useState(false)
   const [tripForm,setTripForm] = useState(null) // null | { mode:'add' } | { mode:'edit' }
   const [profileOpen,setProfileOpen] = useState(false)
+  const [accessOpen,setAccessOpen] = useState(false)
+  const [authChecked,setAuthChecked] = useState(!hasSupabase)
+  const [loadError,setLoadError] = useState('')
   const profilePrompted = useRef(false)
+  const loadedForUser = useRef(null)
 
   useEffect(() => {
-    loadTrip().then(setData).catch(() => setData(loadLocal()))
-    if (supabase) {
-      supabase.auth.getSession().then(({data}) => setUser(data.session?.user || null))
-      const { data: listener } = supabase.auth.onAuthStateChange((_event,session) => setUser(session?.user || null))
-      return () => listener.subscription.unsubscribe()
+    if (!hasSupabase) { setData(loadLocal()); return }
+    // 雲端模式：先確認登入狀態，未登入不載入任何行程資料
+    async function handleSession(sessionUser) {
+      setAuthChecked(true)
+      if (!sessionUser) { loadedForUser.current = null; setUser(null); setData(null); return }
+      if (loadedForUser.current === sessionUser.id) { setUser(sessionUser); return }
+      loadedForUser.current = sessionUser.id
+      setUser(sessionUser); setData(null); setLoadError('')
+      try { setData(await loadWorkspace(sessionUser)) }
+      catch(e) { loadedForUser.current = null; setLoadError(e.message || '載入失敗，請重新整理再試一次') }
     }
+    supabase.auth.getSession().then(({data}) => handleSession(data.session?.user || null))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event,session) => handleSession(session?.user || null))
+    return () => listener.subscription.unsubscribe()
   }, [])
   useEffect(() => { if (toast) { const t=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(t) } },[toast])
 
@@ -56,9 +68,11 @@ export default function App() {
   const nav = allNav.filter(([id]) => id !== 'weather' || isTokyo)
   const profiles = data?.profiles || {}
   const myProfile = user ? profiles[user.id] : null
-  // 第一次登入還沒設定名字/頭貼時，自動跳出設定視窗（只跳一次，可關閉）
+  const isAdmin = !hasSupabase || Boolean(data?.isAdmin)
+  const canManageAccess = isAdmin && !data?.legacy
+  // 第一次登入還沒設定名字時，自動跳出設定視窗（只跳一次，可關閉）
   useEffect(() => {
-    if (user && data && !profiles[user.id] && !profilePrompted.current) {
+    if (user && data && !profiles[user.id]?.name && !profilePrompted.current) {
       profilePrompted.current = true
       setProfileOpen(true)
     }
@@ -71,7 +85,7 @@ export default function App() {
 
   async function update(next) {
     setData(next)
-    try { await saveTrip(next); setToast(hasSupabase ? '已儲存' : '已儲存於此裝置（尚未同步）') }
+    try { await saveWorkspace(next, user); setToast(hasSupabase ? '已儲存' : '已儲存於此裝置（尚未同步）') }
     catch(e) { setToast(`儲存失敗：${e.message}`) }
   }
   function updateCurrentTrip(nextTrip) { update(replaceTrip(data, trip.id, nextTrip)) }
@@ -79,7 +93,8 @@ export default function App() {
   function switchTrip(tripId) {
     const next = setActiveTrip(data, tripId)
     const nextTrip = activeTrip(next)
-    update(next)
+    setData(next)
+    setActivePref(user?.id, tripId)
     setSelectedDate(tripDates(nextTrip)[0] || null)
     if (page === 'weather' && nextTrip.id !== TOKYO_TRIP_ID) setPage('home')
     setMenuOpen(false)
@@ -108,7 +123,7 @@ export default function App() {
     setToast('行程資料已更新')
   }
   function handleSaveProfile(profile) {
-    update({ ...data, profiles: { ...profiles, [user.id]: profile } })
+    update({ ...data, profiles: { ...profiles, [user.id]: { ...profiles[user.id], ...profile } } })
     setProfileOpen(false)
     setToast('個人檔案已儲存 ♡')
   }
@@ -122,14 +137,42 @@ export default function App() {
     setMenuOpen(false)
   }
 
-  if (!data || !trip) return <div className="loading">正在準備你們的旅行 ♡</div>
-
-  const currentNav = nav.find(n=>n[0]===page)
-  const title = currentNav?.[1] || '首頁'
-
   async function login() {
     try { await signInWithGoogle() } catch(e) { setToast(e.message) }
   }
+
+  if (hasSupabase && authChecked && !user) return <div className="login-screen">
+    <div className="login-card panel">
+      <div className="brand-mark login-mark">♡</div>
+      <div className="eyebrow">TOKYO SISTERS</div>
+      <h1>我們的旅行小天地</h1>
+      <p>行程只開放給受邀成員，登入後就能看到管理員開放給你的行程 ♡</p>
+      <button className="primary-btn login-google" onClick={login}><LogIn size={16}/> 用 Google 登入</button>
+      {toast&&<p className="form-error">{toast}</p>}
+    </div>
+  </div>
+  if (!data) return <div className="loading">{loadError
+    ? <div className="login-card panel"><h3>載入失敗</h3><p>{loadError}</p><button className="primary-btn" onClick={()=>window.location.reload()}>重新整理</button></div>
+    : '正在準備你們的旅行 ♡'}</div>
+  if (!trip) return <div className="login-screen">
+    <div className="login-card panel">
+      <div className="brand-mark login-mark">♡</div>
+      <div className="eyebrow">TOKYO SISTERS</div>
+      <h1>{isAdmin ? '還沒有行程' : '還沒有開放給你的行程'}</h1>
+      <p>{isAdmin ? '新增第一個行程，開始規劃旅行吧 ♡' : '請等管理員開放行程給你，開放後重新整理就會出現 ♡'}</p>
+      <div className="empty-actions">
+        {user&&<button className="profile-btn" onClick={()=>setProfileOpen(true)}><Avatar profile={myProfile} size={26}/><span>{myProfile?.name || '設定名字'}</span></button>}
+        {isAdmin&&<button className="primary-btn" onClick={()=>setTripForm({mode:'add'})}><Plus size={15}/> 新增行程</button>}
+        {user&&<button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button>}
+      </div>
+    </div>
+    {tripForm&&<TripFormModal mode="add" initial={null} onClose={()=>setTripForm(null)} onSubmit={handleCreateTrip}/>}
+    {profileOpen&&user&&<ProfileModal user={user} initial={myProfile} onClose={()=>setProfileOpen(false)} onSubmit={handleSaveProfile}/>}
+    {toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
+  </div>
+
+  const currentNav = nav.find(n=>n[0]===page)
+  const title = currentNav?.[1] || '首頁'
 
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen?'open':''}`}>
@@ -140,11 +183,12 @@ export default function App() {
             {data.trips.map(t=><option key={t.id} value={t.id}>{t.title}（{shortDate(t.startDate)}–{shortDate(t.endDate)}）</option>)}
           </select>
         </label>
-        <div className="trip-switcher-actions">
+        {isAdmin&&<div className="trip-switcher-actions">
           <button type="button" onClick={()=>setTripForm({mode:'add'})}><Plus size={13}/> 新增行程</button>
           <button type="button" onClick={()=>setTripForm({mode:'edit'})}><Pencil size={12}/> 編輯</button>
           <button type="button" onClick={handleDeleteTrip} disabled={data.trips.length<=1} title={data.trips.length<=1?'至少保留一個行程':'刪除目前行程'}><Trash2 size={12}/> 刪除</button>
-        </div>
+        </div>}
+        {canManageAccess&&<button type="button" className="access-btn" onClick={()=>{setAccessOpen(true);setMenuOpen(false)}}><ShieldCheck size={13}/> 成員權限</button>}
       </div>
       <div className="trip-chip"><span className="chip-dot"/> {rangeLabel(trip)}{trip.destination?` · ${trip.destination}`:''}</div>
       <nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}}><Icon size={18}/><span>{label}</span>{page===id&&<i/>}</button>)}</nav>
@@ -182,7 +226,60 @@ export default function App() {
       onClose={()=>setProfileOpen(false)}
       onSubmit={handleSaveProfile}
     />}
+    {accessOpen&&canManageAccess&&<AccessModal
+      trips={data.trips}
+      profiles={profiles}
+      access={data.access || {}}
+      myId={user?.id}
+      onClose={()=>setAccessOpen(false)}
+      onSubmit={nextAccess=>{ update({ ...data, access: nextAccess }); setAccessOpen(false); setToast('成員權限已更新 ♡') }}
+    />}
     {toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
+  </div>
+}
+
+function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
+  const others = Object.entries(profiles)
+    .filter(([id,profile]) => id !== myId && !profile.isAdmin)
+    .sort((a,b) => (a[1].name || a[1].email || '').localeCompare(b[1].name || b[1].email || ''))
+  const [checked,setChecked] = useState(() => {
+    const init = {}
+    for (const [id] of others) init[id] = new Set(access[id] || [])
+    return init
+  })
+  function toggle(userId,tripId) {
+    setChecked(prev => {
+      const next = { ...prev, [userId]: new Set(prev[userId] || []) }
+      if (next[userId].has(tripId)) next[userId].delete(tripId); else next[userId].add(tripId)
+      return next
+    })
+  }
+  function submit(e) {
+    e.preventDefault()
+    const nextAccess = { ...access }
+    for (const [id] of others) nextAccess[id] = [...(checked[id] || [])]
+    onSubmit(nextAccess)
+  }
+  return <div className="modal-scrim" onClick={onClose}>
+    <form className="modal panel access-modal" onClick={e=>e.stopPropagation()} onSubmit={submit}>
+      <div className="panel-head"><div><div className="eyebrow">MEMBER ACCESS</div><h3>成員權限</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
+      <p className="form-hint">只有你能看到全部行程。勾選要開放給每個人的行程，沒勾的他們就看不到；被開放的人可以在行程裡一起編輯（按喜歡、加情報、記帳、備忘）。</p>
+      {!others.length
+        ? <div className="empty-state">名單裡還沒有其他人。<br/>對方先用 Google 登入一次並設定名字，就會出現在這裡讓你勾選 ♡</div>
+        : others.map(([id,profile])=><div className="access-member" key={id}>
+            <div className="access-member-head"><Avatar profile={profile} size={34}/><div><b>{profile.name || '（還沒設定名字）'}</b><small>{profile.email || ''}</small></div></div>
+            <div className="access-trips">
+              {trips.map(trip=><label className="check access-check" key={trip.id}>
+                <input type="checkbox" checked={checked[id]?.has(trip.id) || false} onChange={()=>toggle(id,trip.id)}/>
+                <span>{trip.title}<small>{shortDate(trip.startDate)}–{shortDate(trip.endDate)}</small></span>
+              </label>)}
+            </div>
+          </div>)}
+      <div className="modal-actions">
+        <button type="button" className="outline-btn" onClick={onClose}>取消</button>
+        <button type="submit" className="primary-btn" disabled={!others.length}><Lock size={14}/> 儲存權限</button>
+      </div>
+    </form>
   </div>
 }
 

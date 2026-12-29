@@ -128,3 +128,27 @@
   .profile-btn span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .avatar-grid{grid-template-columns:repeat(6,1fr)}
 }
+
+/* --- 權限控管：登入畫面、空狀態、成員權限 --- */
+.login-screen{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#fff3f6,#fff9fa 60%)}
+.login-card{width:min(420px,100%);text-align:center;padding:38px 32px}
+.login-mark{margin:0 auto 16px;width:52px;height:52px;border-radius:18px;font-size:30px}
+.login-card h1{font-size:24px;color:#704c5a;margin:10px 0}
+.login-card p{font-size:12px;line-height:1.9;color:#987681;margin:0 0 22px}
+.login-google{width:100%;padding:13px;font-size:13px}
+.empty-actions{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;align-items:center}
+.access-btn{width:100%;margin-top:8px;border:1px solid #f0dfe4;background:#fff0f4;color:#a66d80;border-radius:8px;padding:8px 4px;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.access-btn:hover{background:#ffe4ec}
+.access-modal .form-hint{margin-bottom:16px}
+.access-member{border:1px solid #f3e7ea;border-radius:12px;padding:14px;margin-bottom:11px;background:#fffafb}
+.access-member-head{display:flex;align-items:center;gap:11px;margin-bottom:11px}
+.access-member-head b{display:block;font-size:13px;color:#704c5a}
+.access-member-head small{display:block;font-size:10px;color:#b09aa2;margin-top:2px;overflow-wrap:anywhere}
+.access-trips{display:grid;gap:7px}
+.access-check{display:flex!important;align-items:center;gap:9px!important;border:1px solid #f0dfe4;background:#fff;border-radius:9px;padding:9px 12px;margin:0!important;cursor:pointer}
+.access-check input{width:auto;accent-color:#c77f99}
+.access-check span{font-size:12px;color:#654c57;font-weight:700}
+.access-check small{display:block;font-size:9px;color:#b09aa2;font-weight:400;margin-top:1px}
+@media(max-width:680px){
+  .login-card{padding:30px 22px}
+}
