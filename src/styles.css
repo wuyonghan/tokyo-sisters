@@ -740,3 +740,39 @@ body{line-height:1.65}
   .map-card-thumb{width:52px;height:52px}
   .map-leg{padding-left:44px}
 }
+
+/* 住宿：暖橘/奶茶色，與粉色編號 pin 區分 */
+.lodging-panel{padding:18px 22px;margin-bottom:16px;background:linear-gradient(150deg,#fffaf3,#fdf3e7);border:2px solid #f0ddc8}
+.lodging-head{display:flex;gap:14px;align-items:flex-start}
+.lodging-icon{width:42px;height:42px;border-radius:14px;background:linear-gradient(150deg,#f6c48f,#e89a58);color:#fff;display:grid;place-items:center;flex-shrink:0;box-shadow:0 4px 0 #d17f3e}
+.lodging-head-body{flex:1;min-width:0}
+.lodging-head-body h3{margin:3px 0 4px;font-size:17px;color:var(--ink)}
+.lodging-sub{margin:0;font-size:12px;line-height:1.7;color:#a9765f;overflow-wrap:anywhere}
+.lodging-head-actions{display:flex;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+.lodging-form{display:grid;gap:12px;margin-top:16px}
+.lodging-form label{display:grid;gap:6px;font-size:11px;font-weight:700;color:#9d858e}
+.lodging-form input{width:100%;border:2px solid #eadfd8;background:#fffdfb;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--ink);outline:none}
+.lodging-form input:focus{border-color:#e89a58;box-shadow:0 0 0 4px #fbe8d3}
+.lodging-coord-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+.lodging-locate-btn{white-space:nowrap}
+.lodging-coord-row{display:flex;gap:8px;flex-wrap:wrap}
+.lodging-coord-row input{flex:1;min-width:200px}
+.lodging-form-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lodging-clear{color:#b0724f;margin-left:auto}
+.map-home-pin{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:linear-gradient(150deg,#f0a868,#e07f3c);color:#fff;border:2.5px solid #fff;box-shadow:0 5px 14px rgba(201,110,50,.45)}
+.map-home-pin.selected{width:40px;height:40px;box-shadow:0 0 0 5px rgba(232,154,88,.4),0 6px 16px rgba(201,110,50,.55)}
+.map-card-home{background:linear-gradient(150deg,#fffaf3,#fdf3e7);border-color:#f0ddc8}
+.map-card-home:hover{border-color:#e8b98a}
+.map-card-home.selected{border-color:#e89a58;background:#fdf3e7;box-shadow:0 8px 20px rgba(232,154,88,.25)}
+.map-card-home-icon{width:34px;height:34px;border-radius:12px;background:linear-gradient(150deg,#f6c48f,#e89a58);color:#fff;display:grid;place-items:center;flex-shrink:0;box-shadow:0 3px 0 #d17f3e}
+.lodging-timeline-card{background:linear-gradient(150deg,#fffaf3,#fdf3e7);border-color:#f0ddc8}
+.lodging-dot{background:#e89a58;box-shadow:0 0 0 1px #e89a58}
+.lodging-thumb{background:linear-gradient(150deg,#fbe8d3,#f6d9b8);color:#c97a3a}
+.travel-home-note{display:inline-flex;gap:6px;align-items:center;background:#fdf3e7;color:#b0724f;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800;margin:0 0 14px}
+.travel-row-home{color:#a9765f;font-weight:700}
+.travel-row-num.home{background:linear-gradient(150deg,#f6c48f,#e89a58);color:#fff}
+@media(max-width:640px){
+  .lodging-coord-grid{grid-template-columns:1fr 1fr}
+  .lodging-locate-btn{grid-column:1/-1;justify-content:center}
+  .lodging-head{flex-wrap:wrap}
+}

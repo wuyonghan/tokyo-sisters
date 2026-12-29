@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import {
   normalizeRate, expenseCurrency, toTWD, expenseTWD, parseCoordinates,
   normalizePacking, packingProgress, timeToMinutes, initialNextIndex, countdownLabel,
-  haversineKm, formatKm, legEstimate, transitDirectionsUrl, nearestNeighborOrder, moveItem
+  haversineKm, formatKm, legEstimate, transitDirectionsUrl, nearestNeighborOrder, moveItem,
+  normalizeLodging, lodgingPlace, dayStops, suggestLodgingName
 } from '../src/lib/features.js'
 
 test('匯率：預設與不合法值', () => {
@@ -105,4 +106,50 @@ test('moveItem 搬移', () => {
   assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b'])
   assert.deepEqual(moveItem(['a', 'b'], 0, 0), ['a', 'b'])
   assert.deepEqual(moveItem(['a', 'b'], 0, 9), ['a', 'b'])
+})
+
+test('住宿：normalize 與衍生地點', () => {
+  assert.equal(normalizeLodging(undefined), null)
+  assert.equal(normalizeLodging({}), null)
+  assert.equal(normalizeLodging({ name: '  ', address: '' }), null)
+  assert.deepEqual(normalizeLodging({ name: ' Airbnb（Room 103） ' }), { name: 'Airbnb（Room 103）', address: '', note: '' })
+  const withCoord = normalizeLodging({ name: '住宿', address: '東京都', lat: '35.68', lng: 139.76, note: '密碼' })
+  assert.deepEqual(withCoord, { name: '住宿', address: '東京都', note: '密碼', lat: 35.68, lng: 139.76 })
+  assert.equal(normalizeLodging({ name: 'x', lat: 999, lng: 0 }).lat, undefined) // 不合法座標丟棄
+  assert.equal(lodgingPlace(null), null)
+  const place = lodgingPlace({ address: '東京都某處' })
+  assert.equal(place.title, '住宿')
+  assert.equal(place.isLodging, true)
+})
+
+test('住宿：每天衍生出發/回住宿，不進 items', () => {
+  const items = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]
+  const stops = dayStops(items, { name: 'Airbnb', address: '東京都' })
+  assert.deepEqual(stops.map(x => x.kind), ['lodging-start', 'item', 'item', 'lodging-end'])
+  assert.equal(stops[0].place.title, 'Airbnb')
+  assert.equal(stops[3].place.title, 'Airbnb')
+  assert.deepEqual(dayStops(items, null).map(x => x.kind), ['item', 'item'])
+  assert.deepEqual(dayStops([], { name: 'Airbnb' }).map(x => x.kind), ['lodging-start', 'lodging-end'])
+  assert.equal(items.length, 2)
+})
+
+test('住宿：預設名稱建議只帶名稱', () => {
+  const trip = { notes: [{ text: 'Airbnb 確切地點仍待定（Room 103）' }], itinerary: {} }
+  assert.equal(suggestLodgingName(trip), 'Airbnb（Room 103）')
+  assert.equal(suggestLodgingName({ notes: [], itinerary: { '2027-01-19': [{ title: 'Airbnb 入住' }] } }), 'Airbnb')
+  assert.equal(suggestLodgingName({ notes: [{ text: '飯店待訂' }], itinerary: {} }), '')
+  assert.equal(suggestLodgingName(null), '')
+})
+
+test('順路排序：從住宿座標出發', () => {
+  const home = { lat: 35.6812, lng: 139.7671 } // 起點（住宿）
+  const items = [
+    { id: 'far', lat: 35.6595, lng: 139.7005 },
+    { id: 'near', lat: 35.6840, lng: 139.7671 },
+    { id: 'none', title: '沒座標' },
+    { id: 'mid', lat: 35.6900, lng: 139.7600 },
+  ]
+  assert.deepEqual(nearestNeighborOrder(items, home).map(x => x.id), ['near', 'mid', 'far', 'none'])
+  // 不合法起點退回原本行為（固定第一個有座標的站）
+  assert.deepEqual(nearestNeighborOrder(items, { lat: 999, lng: 0 }).map(x => x.id), ['far', 'mid', 'near', 'none'])
 })

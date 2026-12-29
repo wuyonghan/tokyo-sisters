@@ -8,13 +8,14 @@ import 'leaflet/dist/leaflet.css'
 import {
   LocateFixed, ExternalLink, Type, MapPin, Sparkles, GripVertical,
   ChevronUp, ChevronDown, Footprints, TrainFront, Route, Landmark,
-  UtensilsCrossed, CakeSlice, ShoppingBag, Ticket
+  UtensilsCrossed, CakeSlice, ShoppingBag, Ticket, House
 } from 'lucide-react'
 import {
   itemCoord, parseCoordinates, mapsSearchUrl, mapsDirectionsUrl,
-  legEstimate, formatKm, transitDirectionsUrl, nearestNeighborOrder, moveItem
+  legEstimate, formatKm, transitDirectionsUrl, nearestNeighborOrder, moveItem,
+  normalizeLodging, lodgingPlace, LODGING_ID
 } from './lib/features'
-import { bigTextOf, todayLocal } from './extras'
+import { bigTextOf, todayLocal, LodgingSettings } from './extras'
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const weekdayOf = d => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]
@@ -46,6 +47,13 @@ const pinIcon = (num, selected) => L.divIcon({
   iconAnchor: selected ? [19, 19] : [15, 15],
 })
 
+const homePinIcon = selected => L.divIcon({
+  className: 'map-num-pin-wrap',
+  html: `<span class="map-home-pin${selected ? ' selected' : ''}"><svg viewBox="0 0 24 24" width="${selected ? 20 : 16}" height="${selected ? 20 : 16}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>`,
+  iconSize: selected ? [40, 40] : [34, 34],
+  iconAnchor: selected ? [20, 20] : [17, 17],
+})
+
 export function TripMap({ trip, update, dates, showBig }) {
   const today = todayLocal()
   const [date, setDate] = useState(dates.includes(today) ? today : dates[0])
@@ -69,10 +77,23 @@ export function TripMap({ trip, update, dates, showBig }) {
   const items = useMemo(() => trip.itinerary?.[date] || [], [trip, date])
   const located = items.map((it, i) => ({ it, i, coord: itemCoord(it) })).filter(x => x.coord)
   const unlocated = items.map((it, i) => ({ it, i })).filter(x => !itemCoord(x.it))
+  // 住宿（行程層級設定，每天衍生出發/回住宿，不寫進 items）
+  const lodging = normalizeLodging(trip.lodging)
+  const home = lodgingPlace(lodging)
+  const homeCoord = itemCoord(lodging)
+  // 路線座標：住宿 → 各站 → 住宿（有座標才納入）
+  const routeCoords = [
+    ...(homeCoord ? [homeCoord] : []),
+    ...located.map(x => x.coord),
+    ...(homeCoord && located.length ? [homeCoord] : [])
+  ]
+  const routeSig = routeCoords.map(c => `${c.lat},${c.lng}`).join('|')
   // 座標集合簽名（不含順序）：變了才 fitBounds，拖拉排序不跳地圖
-  const fitSig = located.map(x => `${x.it.id}:${x.coord.lat},${x.coord.lng}`).sort().join('|')
+  const fitSig = [...located.map(x => `${x.it.id}:${x.coord.lat},${x.coord.lng}`),
+    ...(homeCoord ? [`${LODGING_ID}:${homeCoord.lat},${homeCoord.lng}`] : [])].sort().join('|')
   // 順序簽名：變了重畫 pin 編號與路線
   const orderSig = located.map(x => `${x.it.id}:${x.coord.lat},${x.coord.lng}`).join('|')
+    + (homeCoord ? `|${LODGING_ID}:${homeCoord.lat},${homeCoord.lng}` : '')
 
   useEffect(() => {
     if (!mapRef.current || leafletRef.current) return
@@ -104,6 +125,16 @@ export function TripMap({ trip, update, dates, showBig }) {
       })
       markersRef.current.set(it.id, marker)
     })
+    if (home && homeCoord) {
+      const marker = L.marker([homeCoord.lat, homeCoord.lng], { icon: homePinIcon(selectedRef.current === LODGING_ID), zIndexOffset: 900 })
+        .addTo(layer)
+        .bindPopup(`<b>${escapeHtml(home.title)}</b>${home.address ? `<br/>${escapeHtml(home.address)}` : ''}<br/>每天從這裡出發、回這裡休息`)
+      marker.on('click', () => {
+        setSelectedId(LODGING_ID)
+        cardRefs.current.get(LODGING_ID)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      })
+      markersRef.current.set(LODGING_ID, marker)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderSig])
 
@@ -116,39 +147,46 @@ export function TripMap({ trip, update, dates, showBig }) {
         marker.setZIndexOffset(it.id === selectedId ? 1000 : 0)
       }
     })
+    const homeMarker = markersRef.current.get(LODGING_ID)
+    if (homeMarker) {
+      homeMarker.setIcon(homePinIcon(selectedId === LODGING_ID))
+      homeMarker.setZIndexOffset(selectedId === LODGING_ID ? 1100 : 900)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, orderSig])
 
   // fitBounds：日期或座標集合改變時
   useEffect(() => {
     const map = leafletRef.current
-    if (!map || !located.length) return
-    map.fitBounds(L.latLngBounds(located.map(({ coord }) => [coord.lat, coord.lng])), { padding: [36, 36], maxZoom: 15 })
+    if (!map || (!located.length && !homeCoord)) return
+    const pts = [...located.map(({ coord }) => [coord.lat, coord.lng]),
+      ...(homeCoord ? [[homeCoord.lat, homeCoord.lng]] : [])]
+    map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 15 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitSig, date])
 
   // OSRM 步行路線（有座標的站依序連；抓不到退直線虛線）
   useEffect(() => {
     let alive = true
-    if (located.length < 2) { setRouteLine(null); return }
-    fetchWalkingRoute(located.map(x => x.coord)).then(line => { if (alive) setRouteLine(line) })
+    if (routeCoords.length < 2) { setRouteLine(null); return }
+    fetchWalkingRoute(routeCoords).then(line => { if (alive) setRouteLine(line) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderSig])
+  }, [routeSig])
 
   useEffect(() => {
     const layer = routeLayerRef.current
     if (!layer) return
     layer.clearLayers()
-    if (located.length < 2) return
+    if (routeCoords.length < 2) return
     if (routeLine) {
       L.polyline(routeLine, { color: '#e56b96', weight: 4, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(layer)
     } else {
-      L.polyline(located.map(({ coord }) => [coord.lat, coord.lng]),
+      L.polyline(routeCoords.map(c => [c.lat, c.lng]),
         { color: '#e56b96', weight: 3, dashArray: '2 7', lineCap: 'round' }).addTo(layer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeLine, orderSig])
+  }, [routeLine, routeSig])
 
   function selectFromCard(it) {
     setSelectedId(it.id)
@@ -173,10 +211,12 @@ export function TripMap({ trip, update, dates, showBig }) {
   }
   function sortByRoute() {
     if (located.length < 2) { setSortMsg('至少要有兩個已定位的站，才能順路排序。'); return }
-    saveDay(nearestNeighborOrder(items))
+    saveDay(nearestNeighborOrder(items, homeCoord))
     setSortMsg(unlocated.length
       ? `排好了 ♡ 還沒定位的 ${unlocated.length} 站先放在最後，定位後可以再排一次。`
-      : '排好了 ♡ 以第一站為起點，依最近的順序走。')
+      : homeCoord
+        ? '排好了 ♡ 從住宿出發，依最近的順序走，最後回住宿。'
+        : '排好了 ♡ 以第一站為起點，依最近的順序走。')
   }
 
   // 自動定位：只在使用者按按鈕時，逐筆間隔查詢 Nominatim（禮貌使用）
@@ -221,8 +261,39 @@ export function TripMap({ trip, update, dates, showBig }) {
   }, [trip])
   const totalPlaces = groups.reduce((s, [, l]) => s + l.length, 0)
 
+  // 相鄰兩站交通列（住宿段也共用）
+  const renderLeg = (from, to) => {
+    const leg = legEstimate(itemCoord(from), itemCoord(to))
+    return <div className="map-leg">
+      <span className="map-leg-line"/>
+      {leg
+        ? <span className="map-leg-info">{formatKm(leg.km)} · <Footprints size={12}/> 步行約 {leg.walkMin} 分 · <TrainFront size={12}/> 大眾運輸約 {leg.transitMin} 分</span>
+        : <span className="map-leg-info">尚未定位，無法估算距離</span>}
+      <a className="maps-link" href={transitDirectionsUrl(from, to)} target="_blank" rel="noreferrer">查電車路線 <ExternalLink size={11}/></a>
+    </div>
+  }
+  // 住宿卡（出發/回住宿）：不參與拖拉排序
+  const homeCard = kind => home && (
+    <div
+      ref={kind === 'start' ? el => { if (el) cardRefs.current.set(LODGING_ID, el); else cardRefs.current.delete(LODGING_ID) } : undefined}
+      className={`map-card map-card-home${selectedId === LODGING_ID ? ' selected' : ''}`}
+      onClick={() => selectFromCard(home)}>
+      <span className="map-card-home-icon"><House size={17}/></span>
+      <div className="map-card-body">
+        <b>{kind === 'start' ? `從${home.title}出發` : `回${home.title}`}{!homeCoord && <small className="unpinned-tag">尚未定位</small>}</b>
+        {home.address && <small className="item-address">{home.address}</small>}
+        {home.note && <small className="map-card-meta">{home.note}</small>}
+        <div className="item-actions" onClick={e => e.stopPropagation()}>
+          <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(home))}><Type size={12}/> 給店員看</button>
+          <a className="mini-btn" href={mapsDirectionsUrl(home)} target="_blank" rel="noreferrer">導航回住宿 <ExternalLink size={11}/></a>
+        </div>
+      </div>
+    </div>
+  )
+
   return <>
     <div className="page-heading"><div><div className="eyebrow">OUR PINNED PLACES <span className="heading-hearts">♡ ✦ ♡</span></div><h1>景點地圖</h1><p>選一天，地圖和行程清單一起看；點卡片地圖會跳過去，拖拉可以換順序。</p></div></div>
+    <LodgingSettings trip={trip} update={update} showBig={showBig}/>
     <div className="date-strip" style={{ gridTemplateColumns: `repeat(${Math.min(dates.length, 8)},1fr)` }}>
       {dates.map(d => <button key={d} onClick={() => { setDate(d); setSelectedId(null); setSortMsg('') }} className={date === d ? 'date-pill selected' : 'date-pill'}>
         <small>{d === today ? '今天' : `${Number(d.slice(5, 7))}月`}</small><b>{Number(d.slice(8, 10))}</b><span>{weekdayOf(d)}</span>
@@ -232,9 +303,10 @@ export function TripMap({ trip, update, dates, showBig }) {
     <div className="map-layout">
       <div className="trip-map-wrap panel">
         <div ref={mapRef} className="trip-map" aria-label="行程地圖"/>
-        {!items.length && <p className="map-hint">這一天還沒有行程項目，先去每日行程或情報收集箱加入吧。</p>}
-        {!!items.length && !located.length && <p className="map-hint">這一天的項目還沒有座標，按下方「自動定位」就會出現在地圖上。</p>}
-        {located.length > 1 && <p className="map-hint">{routeLine ? '粉色實線是步行路線估算，搭電車請看清單裡的「查電車路線」。' : '粉色虛線連接各站順序。'}</p>}
+        {!items.length && !home && <p className="map-hint">這一天還沒有行程項目，先去每日行程或情報收集箱加入吧。</p>}
+        {!items.length && home && !homeCoord && <p className="map-hint">住宿還沒座標，在上方「編輯住宿」補上緯度經度，就會出現在地圖上。</p>}
+        {!!items.length && !located.length && !homeCoord && <p className="map-hint">這一天的項目還沒有座標，按下方「自動定位」就會出現在地圖上。</p>}
+        {routeCoords.length > 1 && <p className="map-hint">{routeLine ? '粉色實線是步行路線估算，搭電車請看清單裡的「查電車路線」。' : '粉色虛線連接各站順序。'}{homeCoord ? '橘色房子是住宿，每天從這裡出發、回來。' : ''}</p>}
       </div>
 
       <div className="panel map-day-list">
@@ -243,12 +315,13 @@ export function TripMap({ trip, update, dates, showBig }) {
           {!!items.length && <button type="button" className="mini-btn" onClick={sortByRoute}><Route size={12}/> 順路排序</button>}
         </div>
         {sortMsg && <p className="form-hint">{sortMsg}</p>}
-        {!items.length && <p className="form-hint">這一天還沒有安排。</p>}
+        {!items.length && !home && <p className="form-hint">這一天還沒有安排。</p>}
         <div className="map-card-list">
+          {homeCard('start')}
+          {home && items.length > 0 && renderLeg(home, items[0])}
           {items.map((it, i) => {
             const CatIcon = CATEGORY_ICONS[it.category] || MapPin
             const next = items[i + 1]
-            const leg = next ? legEstimate(itemCoord(it), itemCoord(next)) : null
             return <Fragment key={it.id}>
               <div
                 ref={el => { if (el) cardRefs.current.set(it.id, el); else cardRefs.current.delete(it.id) }}
@@ -279,17 +352,13 @@ export function TripMap({ trip, update, dates, showBig }) {
                   <button type="button" className="icon-button" aria-label="下移" disabled={i === items.length - 1} onClick={() => reorder(i, i + 1)}><ChevronDown size={15}/></button>
                 </span>
               </div>
-              {next && <div className="map-leg">
-                <span className="map-leg-line"/>
-                {leg
-                  ? <span className="map-leg-info">{formatKm(leg.km)} · <Footprints size={12}/> 步行約 {leg.walkMin} 分 · <TrainFront size={12}/> 大眾運輸約 {leg.transitMin} 分</span>
-                  : <span className="map-leg-info">尚未定位，無法估算距離</span>}
-                <a className="maps-link" href={transitDirectionsUrl(it, next)} target="_blank" rel="noreferrer">查電車路線 <ExternalLink size={11}/></a>
-              </div>}
+              {next && renderLeg(it, next)}
             </Fragment>
           })}
+          {home && items.length > 0 && renderLeg(items[items.length - 1], home)}
+          {home && items.length > 0 && homeCard('end')}
         </div>
-        {!!items.length && <p className="form-hint">拖拉左邊把手或用上下箭頭換順序；交通時間是估算，實際班次以查電車路線為準。</p>}
+        {!!items.length && <p className="form-hint">拖拉左邊把手或用上下箭頭換順序{home ? '（住宿固定在頭尾，不用拖）' : ''}；交通時間是估算，實際班次以查電車路線為準。</p>}
       </div>
     </div>
 

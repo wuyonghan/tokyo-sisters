@@ -5,6 +5,7 @@
 // 舊 v1 payload（{ itinerary, links, places, expenses, notes }）自動遷移為
 // 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
 import { mergeSeed, MEMBERS } from './seed.js'
+import { normalizeLodging } from './features.js'
 
 export const TOKYO_TRIP_ID = 'tokyo-sisters-2027'
 export const MAX_TRIP_DAYS = 60
@@ -86,7 +87,8 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     dayThemes: {},
     coverImage: '',
     packing: null,
-    exchangeRate: 0.21
+    exchangeRate: 0.21,
+    lodging: null
   }
 }
 
@@ -129,7 +131,9 @@ export function normalizeTrip(trip) {
       ? trip.coverImage : '',
     packing: Array.isArray(trip.packing) ? trip.packing : null,
     exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 10)
-      ? Number(trip.exchangeRate) : 0.21
+      ? Number(trip.exchangeRate) : 0.21,
+    // 住宿設定（舊資料沒有 → null，每天顯示時才衍生出發/回住宿）
+    lodging: normalizeLodging(trip.lodging)
   }
 }
 

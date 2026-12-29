@@ -192,23 +192,31 @@ export function transitDirectionsUrl(from, to) {
     + '&travelmode=transit'
 }
 
-// 順路排序：以第一個有座標的站為起點（通常就是第一站），最近鄰依序排；
+// 順路排序：最近鄰依序排。給 startCoord（例如住宿座標）時從該點出發排全部站；
+// 沒給時以第一個有座標的站為起點（通常就是第一站）並固定它在最前。
 // 沒有座標的項目保持原相對順序、移到最後。回傳新陣列，不改原陣列。
-export function nearestNeighborOrder(items) {
+export function nearestNeighborOrder(items, startCoord) {
   const list = Array.isArray(items) ? items : []
   const located = list.filter(x => itemCoord(x))
   const unlocated = list.filter(x => !itemCoord(x))
   if (located.length < 2) return [...list]
   const remaining = [...located]
-  const ordered = [remaining.shift()]
+  const ordered = []
+  let from = isValidCoord(Number(startCoord?.lat), Number(startCoord?.lng))
+    ? { lat: Number(startCoord.lat), lng: Number(startCoord.lng) } : null
+  if (!from) {
+    ordered.push(remaining.shift())
+    from = itemCoord(ordered[0])
+  }
   while (remaining.length) {
-    const from = itemCoord(ordered[ordered.length - 1])
     let bestIdx = 0, bestKm = Infinity
     remaining.forEach((x, i) => {
       const km = haversineKm(from, itemCoord(x))
       if (km < bestKm) { bestKm = km; bestIdx = i }
     })
-    ordered.push(remaining.splice(bestIdx, 1)[0])
+    const next = remaining.splice(bestIdx, 1)[0]
+    ordered.push(next)
+    from = itemCoord(next)
   }
   return [...ordered, ...unlocated]
 }
@@ -220,4 +228,57 @@ export function moveItem(list, fromIdx, toIdx) {
   const [moved] = arr.splice(fromIdx, 1)
   arr.splice(toIdx, 0, moved)
   return arr
+}
+
+// ---------- 住宿（行程層級設定，每天自動衍生出發/回住宿，不寫進 items） ----------
+// trip.lodging = { name, address, lat, lng, note }；舊資料沒有此欄位 → null
+export function normalizeLodging(lodging) {
+  if (!lodging || typeof lodging !== 'object' || Array.isArray(lodging)) return null
+  const name = String(lodging.name || '').trim().slice(0, 80)
+  const address = String(lodging.address || '').trim().slice(0, 200)
+  const note = String(lodging.note || '').trim().slice(0, 200)
+  const coord = itemCoord(lodging)
+  if (!name && !address && !coord) return null
+  return { name, address, note, ...(coord ? { lat: coord.lat, lng: coord.lng } : {}) }
+}
+
+// 住宿轉成可共用導航/給店員看/地圖 pin 的地點物件；未設定回 null
+export const LODGING_ID = '__lodging__'
+export function lodgingPlace(lodging) {
+  const l = normalizeLodging(lodging)
+  if (!l) return null
+  return {
+    id: LODGING_ID, title: l.name || '住宿', name: l.name || '住宿',
+    address: l.address, note: l.note,
+    ...(itemCoord(l) ? { lat: l.lat, lng: l.lng } : {}),
+    isLodging: true
+  }
+}
+
+// 一天的衍生動線：住宿出發 → 各站 → 回住宿（住宿不進 items，純顯示衍生）
+// 回傳 [{ kind: 'lodging-start'|'item'|'lodging-end', place, item? }]
+export function dayStops(items, lodging) {
+  const list = Array.isArray(items) ? items : []
+  const home = lodgingPlace(lodging)
+  const stops = list.map(item => ({ kind: 'item', item, place: item }))
+  if (!home) return stops
+  return [
+    { kind: 'lodging-start', place: home },
+    ...stops,
+    { kind: 'lodging-end', place: home }
+  ]
+}
+
+// 從既有備忘/行程項目猜住宿預設名稱（只帶名稱、不假造地址）：
+// 找到「Airbnb ... Room 103」→「Airbnb（Room 103）」；只有 Airbnb →「Airbnb」；都沒有 → ''
+export function suggestLodgingName(trip) {
+  const texts = []
+  for (const note of Array.isArray(trip?.notes) ? trip.notes : []) texts.push(note?.text || '')
+  for (const day of Object.values(trip?.itinerary || {})) {
+    for (const item of Array.isArray(day) ? day : []) texts.push(item?.title || '', item?.note || '')
+  }
+  const joined = texts.join(' ')
+  const room = joined.match(/room\s*([0-9]+[a-z]?)/i)
+  if (/airbnb/i.test(joined)) return room ? `Airbnb（Room ${room[1]}）` : 'Airbnb'
+  return ''
 }
