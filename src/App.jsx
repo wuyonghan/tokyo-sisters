@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays, CloudSun, MapPinned, Link2, Wallet, Heart, House,
   Menu, Plus, Trash2, ExternalLink, LogIn, LogOut, Sparkles, Plane,
-  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock
+  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock, UserPlus, Copy
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
@@ -23,10 +23,50 @@ const shortDate = d => `${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`
 const rangeLabel = trip => `${trip.startDate.replaceAll('-','.')} — ${trip.endDate.replaceAll('-','.')}`
 const AVATAR_CHOICES = ['🐰','🐻','🐱','🐶','🦊','🐼','🐨','🐸','🐷','🐥','🦄','🐹','🌸','🍓','🍑','⭐','🌙','🎀','🍰','☁️']
 const isImageAvatar = avatar => /^(https?:|data:image)/i.test(avatar || '')
+// 原創的粉色小羊雲朵標誌（通用幾何圖形繪製，非任何角色圖案）
+function LambMark({size=40, className=''}) {
+  return <svg className={`lamb-mark ${className}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="粉色小羊">
+    <ellipse cx="22" cy="52" rx="11" ry="7" fill="#f6c3d4" transform="rotate(-24 22 52)"/>
+    <ellipse cx="78" cy="52" rx="11" ry="7" fill="#f6c3d4" transform="rotate(24 78 52)"/>
+    <g fill="#fff">
+      <circle cx="34" cy="34" r="15"/><circle cx="50" cy="27" r="17"/><circle cx="66" cy="34" r="15"/>
+      <circle cx="27" cy="47" r="12"/><circle cx="73" cy="47" r="12"/>
+    </g>
+    <ellipse cx="50" cy="58" rx="24" ry="22" fill="#ffe9f0"/>
+    <circle cx="41" cy="56" r="3.2" fill="#6b4a56"/><circle cx="59" cy="56" r="3.2" fill="#6b4a56"/>
+    <circle cx="42.2" cy="54.8" r="1.1" fill="#fff"/><circle cx="60.2" cy="54.8" r="1.1" fill="#fff"/>
+    <ellipse cx="34" cy="64" rx="5.5" ry="3.4" fill="#f9b8cc"/><ellipse cx="66" cy="64" rx="5.5" ry="3.4" fill="#f9b8cc"/>
+    <path d="M46 64 Q50 68 54 64" stroke="#c66f8b" strokeWidth="2.4" fill="none" strokeLinecap="round"/>
+    <g transform="translate(70 22)">
+      <path d="M0 0 L-11 -7 Q-14 0 -11 7 Z" fill="#f28bb0"/><path d="M0 0 L11 -7 Q14 0 11 7 Z" fill="#f28bb0"/>
+      <circle r="3.6" fill="#e56b96"/>
+    </g>
+  </svg>
+}
 function Avatar({profile, size=30, fallback='♡'}) {
   const avatar = profile?.avatar || ''
   if (isImageAvatar(avatar)) return <img className="profile-avatar" style={{width:size,height:size}} src={avatar} alt={profile?.name || ''} referrerPolicy="no-referrer"/>
   return <span className="profile-avatar emoji" style={{width:size,height:size,fontSize:Math.round(size*0.55)}}>{avatar || (profile?.name || fallback).slice(0,1)}</span>
+}
+
+// 邀請朋友：複製邀請訊息＋網站連結（clipboard API，失敗時退回舊方法）
+async function copyInvite() {
+  const text = `來一起玩 Tokyo Sisters ♡ 先用 Google 登入、設定名字和頭貼，我再開放行程給你：${window.location.origin}/`
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      ta.remove()
+      return ok
+    } catch { return false }
+  }
 }
 
 export default function App() {
@@ -61,6 +101,36 @@ export default function App() {
     return () => listener.subscription.unsubscribe()
   }, [])
   useEffect(() => { if (toast) { const t=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(t) } },[toast])
+  // 每個按鈕按下都有小愛心/閃亮爆發回饋（尊重 prefers-reduced-motion）
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const glyphs = ['♡','♥','✦','♡']
+    function onClick(e) {
+      const btn = e.target.closest?.('button, .avatar-choice, .access-check')
+      if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return
+      const rect = btn.getBoundingClientRect()
+      const cx = e.clientX || rect.left + rect.width / 2
+      const cy = e.clientY || rect.top + rect.height / 2
+      const big = btn.classList.contains('primary-btn') || btn.classList.contains('like-btn')
+      const count = big ? 7 : 4
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('span')
+        el.className = 'burst-particle'
+        el.textContent = glyphs[i % glyphs.length]
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6
+        const dist = (big ? 34 : 24) + Math.random() * 18
+        el.style.left = `${cx}px`; el.style.top = `${cy}px`
+        el.style.setProperty('--dx', `${Math.cos(angle) * dist}px`)
+        el.style.setProperty('--dy', `${Math.sin(angle) * dist - 14}px`)
+        el.style.setProperty('--rot', `${(Math.random() * 70 - 35).toFixed(0)}deg`)
+        el.style.fontSize = `${11 + Math.random() * 8}px`
+        document.body.appendChild(el)
+        setTimeout(() => el.remove(), 750)
+      }
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
 
   const trip = data ? activeTrip(data) : null
   const dates = useMemo(() => (trip ? tripDates(trip) : []), [trip?.id, trip?.startDate, trip?.endDate])
@@ -137,13 +207,19 @@ export default function App() {
     setMenuOpen(false)
   }
 
+  async function inviteFriends() {
+    const ok = await copyInvite()
+    setToast(ok ? '邀請訊息複製好了，貼給朋友吧 ♡' : '複製失敗，把網站連結直接傳給朋友也可以喔')
+  }
   async function login() {
     try { await signInWithGoogle() } catch(e) { setToast(e.message) }
   }
 
   if (hasSupabase && authChecked && !user) return <div className="login-screen">
+    <span className="login-cloud c1"/><span className="login-cloud c2"/><span className="login-cloud c3"/>
+    <span className="login-sparkle s1">✦</span><span className="login-sparkle s2">♡</span><span className="login-sparkle s3">✦</span>
     <div className="login-card panel">
-      <div className="brand-mark login-mark">♡</div>
+      <div className="brand-mark login-mark"><LambMark size={56}/></div>
       <div className="eyebrow">TOKYO SISTERS</div>
       <h1>我們的旅行小天地</h1>
       <p>行程只開放給受邀成員，登入後就能看到管理員開放給你的行程 ♡</p>
@@ -153,10 +229,12 @@ export default function App() {
   </div>
   if (!data) return <div className="loading">{loadError
     ? <div className="login-card panel"><h3>載入失敗</h3><p>{loadError}</p><button className="primary-btn" onClick={()=>window.location.reload()}>重新整理</button></div>
-    : '正在準備你們的旅行 ♡'}</div>
+    : <div className="loading-inner"><LambMark size={84} className="loading-lamb"/><p>正在準備你們的旅行 ♡</p></div>}</div>
   if (!trip) return <div className="login-screen">
+    <span className="login-cloud c1"/><span className="login-cloud c2"/><span className="login-cloud c3"/>
+    <span className="login-sparkle s1">✦</span><span className="login-sparkle s2">♡</span><span className="login-sparkle s3">✦</span>
     <div className="login-card panel">
-      <div className="brand-mark login-mark">♡</div>
+      <div className="brand-mark login-mark"><LambMark size={56}/></div>
       <div className="eyebrow">TOKYO SISTERS</div>
       <h1>{isAdmin ? '還沒有行程' : '還沒有開放給你的行程'}</h1>
       <p>{isAdmin ? '新增第一個行程，開始規劃旅行吧 ♡' : '請等管理員開放行程給你，開放後重新整理就會出現 ♡'}</p>
@@ -176,7 +254,7 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen?'open':''}`}>
-      <div className="brand"><div className="brand-mark">♡</div><div><b>{trip.title}</b><small>{trip.subtitle || trip.destination || 'OUR TRIP'}</small></div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
+      <div className="brand"><div className="brand-mark"><LambMark size={42}/></div><div><b>{trip.title}</b><small>{trip.subtitle || trip.destination || 'OUR TRIP'}</small></div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
       <div className="trip-switcher">
         <label>目前行程
           <select value={trip.id} onChange={e=>switchTrip(e.target.value)} aria-label="切換行程">
@@ -189,6 +267,7 @@ export default function App() {
           <button type="button" onClick={handleDeleteTrip} disabled={data.trips.length<=1} title={data.trips.length<=1?'至少保留一個行程':'刪除目前行程'}><Trash2 size={12}/> 刪除</button>
         </div>}
         {canManageAccess&&<button type="button" className="access-btn" onClick={()=>{setAccessOpen(true);setMenuOpen(false)}}><ShieldCheck size={13}/> 成員權限</button>}
+        <button type="button" className="access-btn invite-btn" onClick={inviteFriends}><UserPlus size={13}/> 邀請朋友一起玩</button>
       </div>
       <div className="trip-chip"><span className="chip-dot"/> {rangeLabel(trip)}{trip.destination?` · ${trip.destination}`:''}</div>
       <nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}}><Icon size={18}/><span>{label}</span>{page===id&&<i/>}</button>)}</nav>
@@ -203,7 +282,7 @@ export default function App() {
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
     <main className="main">
       <header className="topbar"><button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name || '設定名字'}</span></button><button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
-      <div className="content" key={trip.id}>
+      <div className="content page-enter" key={`${trip.id}-${page}`}>
         {page==='home'&&<Home trip={trip} dates={dates} setPage={setPage}/>}
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate}/>}
         {page==='weather'&&isTokyo&&<Weather/>}
@@ -247,6 +326,12 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
     for (const [id] of others) init[id] = new Set(access[id] || [])
     return init
   })
+  const [inviteCopied,setInviteCopied] = useState(false)
+  async function inviteFromModal() {
+    const ok = await copyInvite()
+    setInviteCopied(ok)
+    if (ok) setTimeout(()=>setInviteCopied(false), 3000)
+  }
   function toggle(userId,tripId) {
     setChecked(prev => {
       const next = { ...prev, [userId]: new Set(prev[userId] || []) }
@@ -265,7 +350,9 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
       <div className="panel-head"><div><div className="eyebrow">MEMBER ACCESS</div><h3>成員權限</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
       <p className="form-hint">只有你能看到全部行程。勾選要開放給每個人的行程，沒勾的他們就看不到；被開放的人可以在行程裡一起編輯（按喜歡、加情報、記帳、備忘）。</p>
       {!others.length
-        ? <div className="empty-state">名單裡還沒有其他人。<br/>對方先用 Google 登入一次並設定名字，就會出現在這裡讓你勾選 ♡</div>
+        ? <div className="empty-state">名單裡還沒有其他人。<br/>先邀請朋友登入一次並設定名字，她們就會出現在這裡讓你勾選 ♡
+            <div className="empty-invite"><button type="button" className="primary-btn" onClick={inviteFromModal}><Copy size={14}/> {inviteCopied ? '複製好了，貼給朋友吧 ♡' : '複製邀請訊息'}</button></div>
+          </div>
         : others.map(([id,profile])=><div className="access-member" key={id}>
             <div className="access-member-head"><Avatar profile={profile} size={34}/><div><b>{profile.name || '（還沒設定名字）'}</b><small>{profile.email || ''}</small></div></div>
             <div className="access-trips">
@@ -375,7 +462,7 @@ function TripFormModal({mode,initial,onClose,onSubmit}) {
 }
 
 function PageHeading({eyebrow,title,desc,extra}) {
-  return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{extra}</div>
+  return <div className="page-heading"><div><div className="eyebrow">{eyebrow} <span className="heading-hearts">♡ ✦ ♡</span></div><h1>{title}</h1><p>{desc}</p></div>{extra}</div>
 }
 
 function Home({trip,dates,setPage}) {
@@ -384,7 +471,7 @@ function Home({trip,dates,setPage}) {
   const isTokyo=trip.id===TOKYO_TRIP_ID
   return <><section className="hero">
     <div className="hero-copy"><div className="eyebrow">{isTokyo?'A LITTLE ESCAPE TO JAPAN · 2027':`A LITTLE ESCAPE${trip.destination?` TO ${trip.destination}`:''}`}</div><h1>{isTokyo?<>{'Our Little'}<br/><em>Winter Trip</em></>:trip.title}</h1><p>{dates.length} 天的旅行，收藏沿途的小小幸福。<br/>{trip.destination?`${trip.destination}見 ♡`:'出發見 ♡'}</p><div className="hero-tags">{trip.flightInfo&&<span><Plane size={14}/> {trip.flightInfo.outbound.code} · {trip.flightInfo.inbound.code}</span>}<span><CalendarDays size={14}/> {shortDate(trip.startDate)}—{shortDate(trip.endDate)}</span></div></div>
-    <div className="hero-art"><div className="sun"/><div className="mountain back"/><div className="mountain front"/><div className="art-caption">{(trip.destination||'TRIP').toUpperCase()}<br/>{trip.startDate.slice(0,4)}</div><span className="floating-heart">♡</span></div>
+    <div className="hero-art"><div className="sun"/><span className="hero-cloud hc1"/><span className="hero-cloud hc2"/><div className="mountain back"/><div className="mountain front"/><LambMark size={104} className="hero-lamb"/><div className="art-caption">{(trip.destination||'TRIP').toUpperCase()}<br/>{trip.startDate.slice(0,4)}</div><span className="floating-heart">♡</span><span className="floating-heart fh2">♥</span><span className="floating-sparkle fs1">✦</span><span className="floating-sparkle fs2">✦</span></div>
     <div className="hero-stamp">{trip.members.length}<br/><small>{trip.members.length===1?'TRAVELER':'TRAVELERS'}</small></div>
   </section>
   <div className="section-title"><div><div className="eyebrow">OUR JOURNEY</div><h2>旅行小總覽</h2></div><span className="muted">{shortDate(trip.startDate)} — {shortDate(trip.endDate)}</span></div>
@@ -515,7 +602,7 @@ function Inbox({trip,update,dates}) {
       const addedDate=findAddedDate(trip.itinerary,x.id)
       const ready=canAddToItinerary(x,members)
       return <div className="saved-link panel" key={x.id}><div className="link-icon">{x.image?<><Link2/><img className="link-thumb" src={x.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/></>:<Link2/>}</div><div className="saved-body"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}<a href={x.url} target="_blank" rel="noreferrer">{x.title||x.url}<ExternalLink size={13}/></a>{x.title&&<small className="saved-url">{x.url}</small>}{x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'分享者待確認'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
-        <div className="like-row"><span className="like-count">{count}/{members.length} 人喜歡</span>{members.map(member=><button key={member} type="button" className={likes.includes(member)?'like-btn liked':'like-btn'} onClick={()=>toggle(x,member)} aria-pressed={likes.includes(member)}>{member} {likes.includes(member)?'♥':'♡'}</button>)}</div>
+        <div className="like-row"><span className="like-count">{count}/{members.length} 人喜歡</span>{members.map(member=><button key={member} type="button" className={likes.includes(member)?'like-btn liked':'like-btn'} onClick={()=>toggle(x,member)} aria-pressed={likes.includes(member)}>{member} <span className="like-heart">{likes.includes(member)?'♥':'♡'}</span></button>)}</div>
         <div className="add-itinerary-row">
           <label>日期<select value={dateChoice[x.id]||defaultDateForLink(x,{id:trip.id,dates})} onChange={e=>setDateChoice({...dateChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{dates.map(d=><option key={d} value={d}>{shortDate(d)}（{weekdayOf(d)}）</option>)}</select></label>
           <label>時間<select value={timeChoice[x.id]||defaultTimeForCategory(x.category)} onChange={e=>setTimeChoice({...timeChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{['上午','中午','下午','晚上','全天'].map(t=><option key={t}>{t}</option>)}</select></label>
