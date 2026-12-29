@@ -1,5 +1,5 @@
 // 質感升級新增元件：行李清單、旅途模式、給店員看大字、Leaflet 真地圖
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Plus, Trash2, Check, Navigation, MapPin, Clock3, ChevronRight, RotateCcw,
   Type, Luggage
@@ -40,19 +40,77 @@ export function resizeImageFile(file, maxW = 1200, ratio = 1.5) {
   })
 }
 
-// 給店員／司機看：全螢幕大字，點一下關閉
+// 給店員／司機看：全螢幕日文大字，點一下關閉。
+// 名稱/地址若已是日文（含假名）直接顯示；中文則自動翻成日文（/api/translate，結果快取在本機），
+// 原文小字顯示在下方讓自己對照。下方可切換常用日文句子。
+const JA_PHRASES = [
+  { ja: 'すみません、ここへ行きたいです。', zh: '我想去這裡' },
+  { ja: 'すみません、これはどこですか？', zh: '這在哪裡？' },
+  { ja: 'すみません、これを探しています。', zh: '我在找這個' },
+]
+const looksJapanese = s => /[぀-ヿ]/.test(s || '')
+const needsJa = s => !!s && /[一-鿿]/.test(s) && !looksJapanese(s)
+async function toJapanese(text) {
+  if (!needsJa(text)) return text
+  const key = `pengqu-ja:${text}`
+  try {
+    const cached = localStorage.getItem(key)
+    if (cached) return cached
+  } catch { /* 快取不可用就直接翻 */ }
+  try {
+    const r = await fetch('/api/translate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    const j = await r.json()
+    const out = j?.ok ? j.translated?.trim() : ''
+    if (out) {
+      try { localStorage.setItem(key, out) } catch { /* ignore */ }
+      return out
+    }
+  } catch { /* 翻譯失敗就顯示原文 */ }
+  return text
+}
 export function BigTextOverlay({ data, onClose }) {
+  const [phrase, setPhrase] = useState(0)
+  const [ja, setJa] = useState(null)
+  useEffect(() => {
+    if (!data) return
+    setPhrase(0); setJa(null)
+    let alive = true
+    ;(async () => {
+      const [title, address] = await Promise.all([
+        data.titleJa ? Promise.resolve(data.titleJa) : toJapanese(data.title),
+        data.addressJa ? Promise.resolve(data.addressJa) : toJapanese(data.address || data.area),
+      ])
+      if (alive) setJa({ title, address })
+    })()
+    return () => { alive = false }
+  }, [data])
   if (!data) return null
-  return <div className="bigtext-overlay" onClick={onClose} role="dialog" aria-label="給店員看">
+  const title = ja?.title ?? data.titleJa ?? data.title
+  const address = ja?.address ?? data.addressJa ?? (data.address || data.area)
+  const showOriginal = (title !== data.title || address !== (data.address || data.area)) && data.title
+  return <div className="bigtext-overlay" onClick={onClose} role="dialog" aria-label="給店員看（日文）">
     <div className="bigtext-card">
-      <div className="bigtext-label">給店員／司機看 · 點一下關閉</div>
-      <div className="bigtext-title">{data.title}</div>
-      {data.address && <div className="bigtext-address">{data.address}</div>}
-      {data.area && !data.address && <div className="bigtext-address">{data.area}</div>}
+      <div className="bigtext-phrase">{JA_PHRASES[phrase].ja}</div>
+      <div className="bigtext-title" lang="ja">{title}</div>
+      {address && <div className="bigtext-address" lang="ja">{address}</div>}
+      {!ja && (needsJa(data.title) || needsJa(data.address)) && <div className="bigtext-translating">日文翻譯中…</div>}
+      {showOriginal && <div className="bigtext-original">{data.title}{data.address ? ` · ${data.address}` : ''}</div>}
+      <div className="bigtext-phrases" onClick={e => e.stopPropagation()}>
+        {JA_PHRASES.map((p, i) => <button key={p.zh} type="button"
+          className={`bigtext-phrase-btn${i === phrase ? ' active' : ''}`}
+          onClick={() => setPhrase(i)}>{p.zh}</button>)}
+      </div>
+      <div className="bigtext-label">給店員／司機看 · 點空白處關閉</div>
     </div>
   </div>
 }
-export const bigTextOf = item => ({ title: item.name || item.title || '', address: item.address || '', area: item.area || '' })
+export const bigTextOf = item => ({
+  title: item.name || item.title || '', address: item.address || '', area: item.area || '',
+  titleJa: item.nameJa || item.titleJa || '', addressJa: item.addressJa || '',
+})
 
 // ---------- 行李清單（成員共用同一份，存在 trip payload） ----------
 export function Packing({ trip, update }) {
