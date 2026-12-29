@@ -909,3 +909,8 @@ body{line-height:1.65}
 .split-modal{width:min(560px,94vw)}
 .split-textarea{width:100%;border:2px solid #eadfd8;border-radius:14px;padding:13px 15px;background:#fffdfb;font-size:14px;line-height:1.9;color:var(--ink);outline:none;resize:vertical}
 .split-textarea:focus{border-color:var(--pink-400);box-shadow:0 0 0 4px var(--pink-100)}
+
+/* 返回鍵 */
+.back-btn{display:inline-flex;align-items:center;gap:2px;border:2px solid #eadfd8;background:#fff;color:var(--pink-600);border-radius:999px;padding:7px 14px 7px 9px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 3px 0 #f0e2d8;transition:all .2s var(--spring);flex-shrink:0}
+.back-btn:hover{border-color:var(--pink-300);background:#fff0f4;transform:translateX(-2px)}
+.back-btn:active{transform:translateX(-2px) scale(.94);box-shadow:0 1px 0 var(--pink-200)}

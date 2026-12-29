@@ -3,7 +3,7 @@ import {
   CalendarDays, CloudSun, MapPinned, Link2, Wallet, Heart, House,
   Menu, Plus, Trash2, ExternalLink, LogIn, LogOut, Sparkles, Plane,
   MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock, UserPlus, Copy,
-  Luggage, Navigation, Type, ImagePlus, UtensilsCrossed, ShoppingBag, CakeSlice, Ticket, TrainFront, Landmark
+  Luggage, Navigation, Type, ImagePlus, UtensilsCrossed, ShoppingBag, CakeSlice, Ticket, TrainFront, Landmark, ChevronLeft
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { LAMB_IMAGE } from './lib/lamb-image'
@@ -63,7 +63,33 @@ async function copyInvite() {
 }
 
 export default function App() {
-  const [page,setPage] = useState('home')
+  const [page,setPageRaw] = useState('home')
+  const pageHistory = useRef([])
+  const [canGoBack,setCanGoBack] = useState(false)
+  // 返回鍵：記住上一頁，頂欄顯示返回；瀏覽器/手機手勢返回也同步
+  function setPage(next) {
+    setPageRaw(prev => {
+      if (next === prev) return prev
+      pageHistory.current.push(prev)
+      setCanGoBack(true)
+      try { window.history.pushState({ pengquPage: next }, '') } catch { /* ignore */ }
+      return next
+    })
+  }
+  function goBack() {
+    const prev = pageHistory.current.pop()
+    setCanGoBack(pageHistory.current.length > 0)
+    setPageRaw(prev || 'home')
+  }
+  useEffect(() => {
+    const onPop = () => {
+      const prev = pageHistory.current.pop()
+      setCanGoBack(pageHistory.current.length > 0)
+      if (prev) setPageRaw(prev)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
   const [data,setData] = useState(null) // v2 workspace { version, activeTripId, trips }
   const [user,setUser] = useState(null)
   const [toast,setToast] = useState('')
@@ -340,7 +366,7 @@ export default function App() {
     </aside>
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
     <main className="main">
-      <header className="topbar"><button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button><button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
+      <header className="topbar">{(canGoBack||page!=='home')&&<button type="button" className="back-btn" onClick={goBack} aria-label="返回上一頁"><ChevronLeft size={20}/><span>返回</span></button>}<button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button><button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
       <div className="content page-enter" key={`${trip.id}-${page}`}>
         {page==='home'&&<Home trip={trip} dates={dates} setPage={setPage} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles}/>}
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText}/>}
