@@ -14,6 +14,8 @@ import { TOKYO_TRIP_ID, tripDates, createTrip, activeTrip, setActiveTrip, addTri
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
 const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap })))
 import { normalizeRate, expenseCurrency, expenseTWD, formatJPY, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace } from './lib/features'
+import { findSpotImage, needsSpotImage, applyImageResult } from './lib/spot-images'
+import { detectMultiPlace, rowsToText, textToRows, splitLink } from './lib/split-places'
 
 const allNav = [
   ['home','首頁',House],['itinerary','每日行程',CalendarDays],['travel','旅途模式',Navigation],['weather','富士山天氣',CloudSun],
@@ -657,6 +659,49 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
   const [preview,setPreview]=useState({status:'idle',message:'',image:'',siteName:'',forUrl:'',autoTitle:'',autoNote:''})
   const links=trip.links||[]
   const shown=filter==='全部'?links:links.filter(x=>x.category===filter)
+  // 景點圖片：自動補圖 / 手動換圖 / 合輯拆分狀態
+  const [brokenImages,setBrokenImages]=useState({})
+  const [fetchingImages,setFetchingImages]=useState({})
+  const [imageEditId,setImageEditId]=useState(null)
+  const [imageUrlDraft,setImageUrlDraft]=useState('')
+  const [splitState,setSplitState]=useState(null) // {id, text}
+  const tripRef=useRef(trip); tripRef.current=trip
+  const updateRef=useRef(update); updateRef.current=update
+  const imageQueueRef=useRef(new Set())
+  function patchLink(id,patch){
+    const current=tripRef.current
+    updateRef.current({...current,links:(current.links||[]).map(x=>x.id===id?{...x,...patch}:x)})
+  }
+  async function fetchImageFor(link,force=false){
+    if(!link||imageQueueRef.current.has(link.id))return
+    imageQueueRef.current.add(link.id)
+    setFetchingImages(prev=>({...prev,[link.id]:true}))
+    try{
+      const result=await findSpotImage(link)
+      const current=(tripRef.current.links||[]).find(x=>x.id===link.id)
+      // 使用者已手動換圖就不覆蓋
+      if(current&&(!current.image||force))patchLink(link.id,applyImageResult(current,result))
+    }catch{ /* 靜默失敗，留佔位圖 */ }
+    finally{
+      imageQueueRef.current.delete(link.id)
+      setFetchingImages(prev=>({...prev,[link.id]:false}))
+    }
+  }
+  // 進收集箱自動補圖：缺圖且沒試過的逐筆抓（節流，避免同時打爆來源站）
+  const missingImageKey=links.filter(needsSpotImage).map(x=>x.id).join(',')
+  useEffect(()=>{
+    if(!isMember||!missingImageKey)return
+    let cancelled=false
+    ;(async()=>{
+      for(const id of missingImageKey.split(',')){
+        if(cancelled)return
+        const link=(tripRef.current.links||[]).find(x=>x.id===id)
+        if(link&&needsSpotImage(link))await fetchImageFor(link)
+        await new Promise(r=>setTimeout(r,700))
+      }
+    })()
+    return ()=>{cancelled=true}
+  },[missingImageKey,isMember])
   function resetForm(){setUrl('');setTitle('');setArea('');setNote('');setPreview({status:'idle',message:'',image:'',siteName:'',forUrl:'',autoTitle:'',autoNote:''})}
   function add(e){
     e.preventDefault();if(!url.trim())return
@@ -705,6 +750,36 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
     }
   }
   function del(id){update({...trip,links:links.filter(x=>x.id!==id)})}
+  function openSplit(link){
+    const rows=detectMultiPlace(link)
+    setSplitState({id:link.id,text:rows.length?rowsToText(rows):`${link.title||''}｜${link.address||''}\n`})
+  }
+  function confirmSplit(){
+    if(!splitState)return
+    const current=tripRef.current
+    const link=(current.links||[]).find(x=>x.id===splitState.id)
+    const rows=textToRows(splitState.text)
+    if(!link||rows.length<2)return
+    const cards=splitLink(link,rows,()=>uid())
+    updateRef.current({...current,links:(current.links||[]).flatMap(x=>x.id===link.id?cards:[x])})
+    setSplitState(null)
+  }
+  function applyManualImage(link){
+    const url=imageUrlDraft.trim()
+    if(!/^https?:\/\//i.test(url)&&!url.startsWith('data:image'))return
+    patchLink(link.id,{image:url,imageSource:'手動設定',imageTried:true})
+    setBrokenImages(prev=>({...prev,[link.id]:false}))
+    setImageEditId(null);setImageUrlDraft('')
+  }
+  async function uploadSpotImage(link,file){
+    if(!file)return
+    try{
+      const dataUrl=await resizeImageFile(file,800,16/9)
+      patchLink(link.id,{image:dataUrl,imageSource:'自己上傳',imageTried:true})
+      setBrokenImages(prev=>({...prev,[link.id]:false}))
+      setImageEditId(null)
+    }catch{ /* 讀不到就維持原圖 */ }
+  }
   function toggle(link){
     // 一顆愛心：登入且為正式成員才能按，按了切換自己的喜歡
     if(!isMember)return
@@ -737,7 +812,23 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
       const legacyNames=legacyLikeNames(x,memberUsers)
       const addedDate=findAddedDate(trip.itinerary,x.id)
       const CatIcon=CATEGORY_ICONS[x.category]||Link2
-      return <div className={`saved-link panel${ready?' all-liked':''}`} key={x.id}>{x.image?<img className="inbox-thumb" src={x.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.outerHTML='<span class=\"inbox-thumb inbox-thumb-icon\">♡</span>'}}/>:<span className="inbox-thumb inbox-thumb-icon"><CatIcon size={24}/></span>}<div className="saved-body"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}<a href={x.url} target="_blank" rel="noreferrer">{x.title||x.url}<ExternalLink size={13}/></a>{x.title&&<small className="saved-url">{x.url}</small>}{x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'分享者待確認'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
+      const multi=detectMultiPlace(x)
+      const showImage=x.image&&!brokenImages[x.id]
+      return <div className={`saved-link panel spot-card${ready?' all-liked':''}`} key={x.id}>
+        <div className="spot-hero">
+          {showImage
+            ?<img className="spot-hero-img" src={x.image} alt={x.title||'景點圖片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setBrokenImages(prev=>({...prev,[x.id]:true}))}/>
+            :<div className="spot-hero-placeholder"><CatIcon size={54}/><span>{(x.title||'♡').slice(0,1)}</span>{fetchingImages[x.id]&&<small>正在找這間的圖片…</small>}</div>}
+          <div className="spot-hero-tags"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}</div>
+          {showImage&&x.imageSource&&<span className="spot-image-source">圖片：{x.imageSource}</span>}
+          <button className="icon-button spot-delete" onClick={()=>del(x.id)} aria-label="刪除"><Trash2 size={15}/></button>
+        </div>
+        <div className="saved-body">
+        <a className="spot-title" href={x.url} target="_blank" rel="noreferrer">{x.title||x.url}<ExternalLink size={14}/></a>
+        {x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'分享者待確認'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
+        {multi.length>=2&&<button type="button" className="split-banner" onClick={()=>openSplit(x)} disabled={!isMember}>
+          <Sparkles size={16}/><span>這支影片有 {multi.length} 間店，拆成 {multi.length} 張卡片各自投票</span><span className="split-banner-cta">拆分</span>
+        </button>}
         <div className={`like-zone${ready?' ready':''}`}>
           <div className="like-main-row">
             <button type="button" disabled={!isMember}
@@ -758,7 +849,16 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
             {legacyNames.map(name=><span className="liker-chip legacy" key={name} title="舊紀錄，對應不到帳號，不計入全員判斷">{name}（舊紀錄）</span>)}
           </div>}
         </div>
-        <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a></div>
+        <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a>
+          {isMember&&<><button type="button" className="mini-btn" onClick={()=>{setImageEditId(imageEditId===x.id?null:x.id);setImageUrlDraft('')}}><ImagePlus size={12}/> 換圖片</button>
+          <button type="button" className="mini-btn" disabled={fetchingImages[x.id]} onClick={()=>{setBrokenImages(prev=>({...prev,[x.id]:false}));patchLink(x.id,{image:'',imageSource:'',imageTried:false});fetchImageFor({...x,image:'',imageTried:false},true)}}><RefreshCw size={12}/> {fetchingImages[x.id]?'抓圖中…':'重新抓圖'}</button>
+          {multi.length<2&&<button type="button" className="mini-btn" onClick={()=>openSplit(x)}><Copy size={12}/> 拆分</button>}</>}
+        </div>
+        {imageEditId===x.id&&<div className="image-edit-panel">
+          <input type="url" value={imageUrlDraft} onChange={e=>setImageUrlDraft(e.target.value)} placeholder="貼上圖片網址 https://..."/>
+          <button type="button" className="outline-btn" onClick={()=>applyManualImage(x)}>用這張</button>
+          <label className="outline-btn image-upload-btn">上傳照片<input type="file" accept="image/*" hidden onChange={e=>uploadSpotImage(x,e.target.files?.[0])}/></label>
+        </div>}
         <div className="add-itinerary-row">
           <label>日期<select value={dateChoice[x.id]||defaultDateForLink(x,{id:trip.id,dates})} onChange={e=>setDateChoice({...dateChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{dates.map(d=><option key={d} value={d}>{shortDate(d)}（{weekdayOf(d)}）</option>)}</select></label>
           <label>時間<select value={timeChoice[x.id]||defaultTimeForCategory(x.category)} onChange={e=>setTimeChoice({...timeChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{['上午','中午','下午','晚上','全天'].map(t=><option key={t}>{t}</option>)}</select></label>
@@ -766,8 +866,18 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
             ?<button type="button" className="primary-btn added-btn" disabled><CheckCircle2 size={15}/> 已加入 {shortDate(addedDate)} 行程</button>
             :<button type="button" className="primary-btn" disabled={!ready} onClick={()=>addToItinerary(x)}><Plus size={15}/> {ready?'加入行程':`加入行程（還差 ${total-count} 人喜歡）`}</button>}
         </div>
-      </div><button className="icon-button" onClick={()=>del(x.id)} aria-label="刪除"><Trash2 size={15}/></button></div>
+      </div></div>
     })}{!shown.length&&<div className="empty-state panel">{links.length?'這個分類還沒有情報。':'還沒有情報，看到喜歡的連結就丟進來吧 ♡'}</div>}</div>
+    {splitState&&<div className="modal-scrim" onClick={()=>setSplitState(null)}>
+      <div className="modal panel split-modal" onClick={e=>e.stopPropagation()} role="dialog" aria-label="拆分合輯">
+        <div className="panel-head"><div><div className="eyebrow">SPLIT PLACES</div><h3>拆成多張卡片</h3></div><button type="button" className="icon-button" onClick={()=>setSplitState(null)} aria-label="關閉"><X size={17}/></button></div>
+        <p className="form-hint">每行一間店，格式「店名｜地址」。自動解析可能漏掉影片裡的店（例如標題寫六間、地址只列四間），可以在這裡補上或刪掉不要的。拆完每間各自投票、各自找圖片，原合輯卡會被取代。</p>
+        <textarea className="split-textarea" value={splitState.text} onChange={e=>setSplitState({...splitState,text:e.target.value})} rows={7} aria-label="拆分清單"/>
+        <p className="form-hint">將拆成 {textToRows(splitState.text).length} 張卡片{textToRows(splitState.text).length<2?'（至少要 2 間才能拆）':''}</p>
+        <div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setSplitState(null)}>取消</button>
+        <button type="button" className="primary-btn" disabled={textToRows(splitState.text).length<2} onClick={confirmSplit}><Sparkles size={15}/> 確認拆分</button></div>
+      </div>
+    </div>}
   </>;
 }
 function Expenses({trip,update,memberIds=[],profiles={},userId}) {
