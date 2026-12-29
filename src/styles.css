@@ -976,3 +976,329 @@ body{line-height:1.65}
 .like-btn.liked,.heart-btn.liked{background:linear-gradient(180deg,#f58a94,#f0808c)}
 
 .big-like-btn.liked{background:linear-gradient(180deg,#f5a3ab,var(--pink-500));box-shadow:0 5px 0 var(--pink-600),0 14px 28px rgba(240,128,140,.35)}
+
+/* ============================================================
+   質感改版（參考 Glam up 美妝模板的風格語言）
+   白＋淡櫻花粉＋柔和珊瑚粉、襯線標題、留白、扁平按鈕、
+   細邊框、柔和陰影；小羊與愛心保留但收斂可愛。
+   ============================================================ */
+:root{
+  --pink-50:#fdf8f8; --pink-100:#f9dde4; --pink-200:#f3d9dc; --pink-300:#f0bcc3;
+  --pink-400:#f2a0a9; --pink-500:#f0808c; --pink-600:#dd6b78;
+  --cream:#fdf8f8; --ink:#3d3438; --ink-soft:#8d7d82;
+  --line:#f0e2e4;
+  --shadow-soft:0 8px 28px rgba(61,52,56,.06),0 2px 8px rgba(61,52,56,.04);
+  --shadow-lift:0 16px 40px rgba(61,52,56,.10),0 4px 14px rgba(61,52,56,.06);
+  --spring:cubic-bezier(.22,1,.36,1);
+  --serif:'Playfair Display','Noto Serif TC',serif;
+  --sans:'Noto Sans TC',-apple-system,'PingFang TC',sans-serif;
+}
+html{scrollbar-color:#ecd3d8 #fdf8f8}
+body{background:#fdfbfb;color:var(--ink);font-family:var(--sans);font-weight:400;line-height:1.75;letter-spacing:.01em}
+::selection{background:#f3d9dc;color:var(--ink)}
+
+/* ---------- 字體與標題 ---------- */
+.page-heading h1,.hero-copy h1,.login-card h1,.brand b,.panel h3,.section-title h2,
+.hero-cover-copy h1,.travel-title,.spot-title,.guide-note-title,.bigtext-title{
+  font-family:var(--serif);font-weight:600;color:var(--ink);
+}
+.page-heading h1{font-size:34px;letter-spacing:.06em;line-height:1.3}
+.page-heading p{color:var(--ink-soft);font-weight:300;font-size:13.5px}
+.eyebrow,.hero-eyebrow,.travel-step,.travelers,.crumb,.muted,.bigtext-label{
+  text-transform:uppercase;letter-spacing:.32em;font-size:10px;font-weight:600;color:var(--pink-600);
+}
+.heading-hearts{display:none}
+.section-title h2{font-size:20px;letter-spacing:.08em}
+.panel h3{letter-spacing:.05em}
+.brand b{font-size:21px;letter-spacing:.42em;font-weight:700}
+.brand small{font-family:var(--serif);font-style:italic;letter-spacing:.24em;font-size:10px;color:#b99aa1;text-transform:none}
+footer{font-family:var(--serif);font-style:italic;letter-spacing:.3em;color:#c3a9ae;font-size:10px}
+footer::before,footer::after{content:""}
+
+/* ---------- 版面留白 ---------- */
+.content{padding:52px 48px 72px}
+.page-heading{margin:10px 0 40px}
+.section-title{margin:44px 0 20px}
+
+/* ---------- 側邊欄 / 頂欄 / 導覽 ---------- */
+.sidebar{background:#fff;border-right:1px solid var(--line);box-shadow:none;padding:34px 24px}
+.sidebar::after{display:none}
+.brand{margin-bottom:36px}
+.lamb-mark{box-shadow:none;filter:none;border-radius:50%}
+.brand .lamb-mark{animation:none}
+.trip-chip{background:var(--pink-50);border:1px solid var(--line);border-radius:12px;color:var(--ink-soft);font-weight:500;letter-spacing:.14em}
+.sidebar-bottom{border-top:1px solid var(--line)}
+.nav-item{border-radius:12px;font-weight:500;color:#7d6d72;letter-spacing:.08em;padding:11px 14px}
+.nav-item:hover{background:var(--pink-50);color:var(--pink-600);transform:none}
+.nav-item:active{transform:none}
+.nav-item.active{background:var(--pink-100);color:var(--pink-600);box-shadow:none}
+.nav-item.active svg{animation:none}
+.nav-item i{background:var(--pink-500);box-shadow:none;width:5px;height:5px}
+.topbar{background:rgba(255,255,255,.92);border-bottom:1px solid var(--line)}
+.crumb{color:#b99aa1}.crumb b{color:var(--ink)}
+.sync-status{color:#a68f95;letter-spacing:.1em}
+.sync-status span{background:#9fc7ae;box-shadow:none;animation:none}
+.profile-chip:hover{background:var(--pink-50);transform:none}
+.profile-btn:hover .profile-avatar,.profile-chip:hover .profile-avatar{animation:none}
+.profile-avatar{border:1px solid var(--line);box-shadow:none}
+.back-btn{border:1px solid var(--line);background:#fff;color:var(--ink-soft);border-radius:12px;box-shadow:none;font-weight:500;letter-spacing:.1em}
+.back-btn:hover{border-color:var(--pink-300);background:var(--pink-50);color:var(--pink-600);transform:none}
+.back-btn:active{transform:none;box-shadow:none}
+.icon-button:hover{background:var(--pink-50);color:var(--pink-600);transform:none}
+.icon-button:active{transform:none}
+.hamburger:hover,.mobile-close:hover{background:var(--pink-50)}
+.text-link{color:var(--pink-600);font-weight:600;letter-spacing:.06em}
+.text-link:hover{background:transparent;text-decoration:underline;text-underline-offset:4px;transform:none}
+.maps-link:hover,.item-link:hover{background:var(--pink-50)}
+
+/* ---------- 按鈕：扁平、細邊框、圓角收小 ---------- */
+button,.avatar-choice,.access-check{transition:background .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease,transform .18s ease}
+button:not(:disabled):hover,.avatar-choice:hover,.access-check:hover{transform:none}
+button:not(:disabled):active,.avatar-choice:active,.access-check:active{transform:scale(.98);transition-duration:.06s}
+button:focus-visible,.avatar-choice:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--pink-300);outline-offset:2px}
+.primary-btn{
+  background:var(--pink-500);border:1px solid var(--pink-500);border-radius:12px;color:#fff;
+  font-weight:600;letter-spacing:.18em;box-shadow:none;padding:12px 22px;
+}
+.primary-btn:not(:disabled):hover{background:var(--pink-600);border-color:var(--pink-600);filter:none;box-shadow:0 8px 22px rgba(240,128,140,.28)}
+.primary-btn:not(:disabled):active{transform:scale(.98);box-shadow:none}
+.primary-btn:disabled{background:#f3e3e6;border-color:#f3e3e6;color:#c2a8ad}
+.primary-btn.added-btn{background:#eef5f0;border-color:#cfe3d6;color:#5c8a6c;box-shadow:none}
+.login-btn,.outline-btn,.profile-btn,.access-btn,.quick-links button,.trip-switcher-actions button,
+.filter-chip,.like-btn,.date-pill,.mini-btn,.bigtext-phrase-btn,.hero-cover-btn{
+  border:1px solid #e3d3d7;background:#fff;color:#6d5c62;border-radius:12px;
+  box-shadow:none;font-weight:500;letter-spacing:.06em;
+}
+.login-btn:not(:disabled):hover,.outline-btn:not(:disabled):hover,.profile-btn:hover,.access-btn:hover,
+.quick-links button:hover,.trip-switcher-actions button:not(:disabled):hover,.filter-chip:hover,
+.like-btn:hover,.date-pill:hover,.mini-btn:hover,.bigtext-phrase-btn:hover,.hero-cover-btn:hover{
+  border-color:var(--ink);background:#fff;color:var(--ink);box-shadow:none;
+}
+.login-btn:not(:disabled):active,.outline-btn:not(:disabled):active,.profile-btn:active,.access-btn:active,
+.quick-links button:active,.trip-switcher-actions button:not(:disabled):active,.filter-chip:active,
+.like-btn:active,.date-pill:active,.mini-btn:active{transform:scale(.98);box-shadow:none}
+.filter-chip.active,.date-pill.selected{
+  background:var(--pink-500);border-color:var(--pink-500);color:#fff;box-shadow:none;
+}
+.filter-chip.active span{background:rgba(255,255,255,.28);color:#fff}
+.date-pill{border-radius:14px}
+.invite-btn{background:#fff!important;border:1px solid var(--pink-300)!important;color:var(--pink-600)!important;font-weight:600}
+.invite-btn:hover{background:var(--pink-50)!important;border-color:var(--pink-500)!important}
+.guide-move-btn{border-color:var(--pink-300);color:var(--pink-600);font-weight:600}
+.import-open-btn{color:var(--pink-600);font-weight:600}
+.access-approve-btn,.access-remove-btn{border-radius:10px;box-shadow:none}
+.avatar-choice{border:1px solid var(--line);box-shadow:none;border-radius:14px}
+.avatar-choice:hover{transform:none;border-color:var(--pink-300)}
+.avatar-choice.selected{border-color:var(--pink-500);box-shadow:0 0 0 3px var(--pink-100);animation:none}
+.access-check{border:1px solid var(--line);border-radius:12px;box-shadow:none}
+.access-check:has(input:checked){background:var(--pink-50);border-color:var(--pink-300)}
+
+/* ---------- 輸入框 ---------- */
+.trip-switcher select,.add-panel input,.add-panel select,.add-panel textarea,
+.link-form input,.link-form select,.link-form textarea,.note-form textarea,
+.modal input,.modal textarea,.inline-label select,.add-itinerary-row select,
+.packing-add input,.packing-add select,.rate-row input,.manual-coord input,.lodging-form input{
+  border:1px solid #e3d3d7;border-radius:12px;background:#fff;color:var(--ink);font-weight:400;
+}
+.trip-switcher select:focus,.add-panel input:focus,.add-panel select:focus,.add-panel textarea:focus,
+.link-form input:focus,.link-form select:focus,.link-form textarea:focus,.note-form textarea:focus,
+.modal input:focus,.modal textarea:focus,.inline-label select:focus,.add-itinerary-row select:focus,
+.packing-add input:focus,.packing-add select:focus,.rate-row input:focus,.manual-coord input:focus,.lodging-form input:focus{
+  border-color:var(--pink-400);box-shadow:0 0 0 3px var(--pink-100);outline:none;
+}
+
+/* ---------- 卡片與面板 ---------- */
+.panel,.stat-card{
+  border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:var(--shadow-soft);
+}
+.panel{padding:26px}
+.stat-card,.saved-link,.place-row,.note-card,.weather-day,.timeline-card,.split-card,.transaction,.spot-card,.map-card{
+  transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease;
+}
+.stat-card:hover,.saved-link:hover,.place-row:hover,.weather-day:hover,.timeline-card:hover,
+.split-card:hover,.transaction:hover,.spot-card:hover,.note-card:hover{
+  transform:translateY(-3px);box-shadow:var(--shadow-lift);border-color:#e8ccd1;
+}
+.timeline-card{border:1px solid var(--line);border-radius:16px;background:#fff}
+.weather-day{border:1px solid var(--line);border-radius:16px}
+.weather-day.focus-day{border-color:var(--pink-300);background:var(--pink-50)}
+.note-card{background:#fff;border:1px solid var(--line);border-radius:18px}
+.note-card:nth-child(3n+2),.note-card:nth-child(3n){background:#fff;border-color:var(--line)}
+.note-card>span{color:var(--pink-400)}
+.expense-total,.highlight-panel,.weather-note,.profile-preview{
+  background:var(--pink-50);border:1px solid var(--line);border-radius:18px;
+}
+.empty-state{border:1px dashed #e3ccd1;border-radius:18px;background:var(--pink-50);color:var(--ink-soft)}
+.stat-icon,.link-icon{background:var(--pink-100);color:var(--pink-600);box-shadow:none;border-radius:50%}
+.stat-card:nth-child(2) .stat-icon,.stat-card:nth-child(3) .stat-icon,.stat-card:nth-child(4) .stat-icon{
+  background:var(--pink-100);color:var(--pink-600);box-shadow:none;
+}
+.stat-card b{font-family:var(--serif);font-weight:600;color:var(--ink)}
+.tag,.count-badge,.status-tag.candidate,.place-group-title span{
+  background:var(--pink-50);color:var(--pink-600);border:1px solid var(--pink-200);
+  border-radius:999px;font-weight:600;letter-spacing:.12em;
+}
+.filter-chip span{background:var(--pink-50);color:var(--pink-600)}
+.timeline{border-left:1px solid #ecd9dd}
+.timeline-dot{background:var(--pink-500);box-shadow:0 0 0 4px var(--pink-50)}
+.item-thumb,.inbox-thumb,.map-card-thumb{border-radius:14px}
+.item-thumb-icon,.inbox-thumb-icon,.map-card-thumb-icon,.spot-hero-placeholder,.guide-note-hero{
+  background:linear-gradient(160deg,var(--pink-50),var(--pink-100));color:var(--pink-400);
+}
+.spot-card .saved-body{padding:22px 24px 24px}
+.spot-title{font-size:18px;font-weight:600;letter-spacing:.03em}
+.spot-rating{color:var(--pink-600);font-weight:600}
+.spot-hero-tags .tag{background:rgba(255,255,255,.94);box-shadow:none;border:0}
+.spot-delete,.guide-note-delete{box-shadow:0 4px 14px rgba(61,52,56,.14)}
+.saved-link.all-liked{border-color:var(--pink-300);box-shadow:0 0 0 3px var(--pink-100),var(--shadow-lift)}
+.guide-banner{border:1px dashed var(--pink-300);border-radius:18px;background:var(--pink-50);color:#7d5a63;font-weight:500}
+.guide-tag{background:var(--pink-500);box-shadow:none;border:0;color:#fff}
+.guide-note-body{padding:20px 22px 22px}
+.guide-note-title{font-weight:600}
+.store-tag,.convenience-tag,.travel-time,.travel-home-note,.unpinned-tag{
+  background:var(--pink-50);color:var(--pink-600);border:1px solid var(--pink-200);box-shadow:none;font-weight:600;
+}
+.import-preview{background:var(--pink-50);border:1px dashed #e3ccd1;border-radius:14px}
+.import-summary{font-weight:600}
+.import-list li{color:#7d5a63}
+
+/* ---------- 愛心：明顯但扁平 ---------- */
+.like-zone{border:1px dashed #e8ccd1;border-radius:18px;background:var(--pink-50);padding:20px}
+.like-zone.ready{border:1px solid var(--pink-300);background:linear-gradient(165deg,var(--pink-100),#fff)}
+.like-hearts{color:#ecd3d8}
+.like-hearts .filled{color:var(--pink-500);filter:none}
+.like-zone .like-count{font-weight:600;color:var(--pink-600);letter-spacing:.04em}
+.like-zone .like-btn{border:1px solid #e3d3d7;background:#fff;color:#6d5c62;box-shadow:none;border-radius:14px}
+.like-zone .like-btn:hover{border-color:var(--pink-400);background:#fff;color:var(--pink-600);transform:none;box-shadow:0 8px 22px rgba(240,128,140,.16)}
+.like-zone .like-btn:active{transform:scale(.98);box-shadow:none}
+.like-zone .like-btn.liked,.like-btn.liked{
+  background:var(--pink-500);border-color:var(--pink-500);color:#fff;box-shadow:0 10px 26px rgba(240,128,140,.30);
+}
+.big-like-btn{border-radius:14px;box-shadow:none;letter-spacing:.1em}
+.big-like-btn.liked{background:var(--pink-500);border-color:var(--pink-500);box-shadow:0 12px 30px rgba(240,128,140,.32)}
+.big-like-btn.liked .like-heart-icon{animation:heart-pop-soft .45s ease}
+@keyframes heart-pop-soft{0%{transform:scale(.7)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
+.like-btn.liked .like-heart{animation:heart-pop-soft .45s ease}
+.like-btn:not(.liked):hover .like-heart{animation:none}
+.liker-chip{border:1px solid var(--line);background:#fff;box-shadow:none}
+.burst-particle{color:var(--pink-400);text-shadow:none}
+
+/* ---------- Hero 封面 ---------- */
+.hero{border:1px solid var(--line);border-radius:22px;background:linear-gradient(135deg,#fdf3f4,#f9dde4);box-shadow:var(--shadow-soft)}
+.hero::before{display:none}
+.hero-art{background:linear-gradient(160deg,#f9dde4,#fdf3f4)}
+.hero-cloud,.floating-sparkle,.hero-stamp{display:none}
+.floating-heart{animation:none;color:var(--pink-400);opacity:.7}
+.hero-lamb{animation:none}
+.sun{animation:none;box-shadow:none;background:#fdf3f4}
+.mountain.back{border-bottom-color:#f3d9dc}.mountain.front{border-bottom-color:#eec6cc}
+.hero-copy h1{font-weight:600;letter-spacing:.04em;color:var(--ink)}
+.hero-copy h1 em{font-family:var(--serif);font-style:italic;color:var(--pink-600)}
+.hero-tags span{background:rgba(255,255,255,.9);border:1px solid var(--line);box-shadow:none;font-weight:500;letter-spacing:.06em}
+.hero-cover{border-radius:22px;box-shadow:var(--shadow-lift);background:linear-gradient(135deg,#fdf3f4,#f9dde4)}
+.hero-cover-default .hero-lamb{width:118px;height:118px;filter:none}
+.hero-cover-copy{padding:40px 44px}
+.hero-cover-copy h1{font-size:44px;font-weight:600;letter-spacing:.05em}
+.hero-cover .hero-countdown{background:var(--pink-500)!important;font-weight:600;letter-spacing:.14em}
+.hero-cover-btn{border-radius:12px;box-shadow:none;font-weight:500;letter-spacing:.08em}
+
+/* ---------- 登入 / 載入 / 彈窗 / Toast ---------- */
+.login-screen{background:linear-gradient(160deg,#fdf3f4,#fff 60%,#fdf8f8)}
+.login-cloud,.login-sparkle{display:none}
+.login-card{border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow-lift);animation:modal-in .4s ease}
+.login-mark .lamb-mark{animation:none}
+.login-card h1{font-weight:600;letter-spacing:.3em}
+.loading{background:#fdfbfb}
+.loading-inner{color:var(--pink-600);font-weight:500;letter-spacing:.2em}
+.loading-lamb{animation:none}
+.modal-scrim{background:rgba(61,52,56,.36);backdrop-filter:blur(4px)}
+.modal{border:1px solid var(--line);border-radius:20px;box-shadow:0 28px 60px rgba(61,52,56,.20);animation:modal-in .35s ease}
+@keyframes modal-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.toast{
+  background:#3d3438;border:0;border-radius:14px;box-shadow:0 16px 36px rgba(61,52,56,.28);
+  font-weight:500;letter-spacing:.06em;animation:toast-in-soft .4s ease;
+}
+@keyframes toast-in-soft{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.page-enter{animation:page-in-soft .4s ease}
+@keyframes page-in-soft{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* ---------- 地圖 / 住宿（橘色調柔和） ---------- */
+.trip-map{border-radius:16px}
+.map-card{border:1px solid var(--line);border-radius:16px}
+.map-card:hover{transform:none;box-shadow:var(--shadow-soft);border-color:#e8ccd1}
+.map-card.selected{border-color:var(--pink-400);box-shadow:0 0 0 3px var(--pink-100)}
+.map-num-pin{background:var(--pink-500);box-shadow:0 6px 16px rgba(240,128,140,.35)}
+.map-leg{color:var(--ink-soft)}
+.map-leg-line{border-left:1px dashed var(--pink-300)}
+.lodging-panel,.map-card-home,.lodging-timeline-card{
+  background:#fdf8f5;border:1px solid #f0e0d4;
+}
+.lodging-icon,.map-card-home-icon{
+  background:#eec39a;color:#fff;box-shadow:none;border-radius:12px;
+}
+.lodging-head-body h3{font-family:var(--serif);font-weight:600}
+.lodging-sub,.lodging-clear{color:#a98a76}
+.lodging-form input:focus{border-color:#e0b48c;box-shadow:0 0 0 3px #f7ead9}
+.map-home-pin{background:#e5a96f;box-shadow:0 6px 16px rgba(201,140,80,.35)}
+.lodging-dot{background:#e5a96f;box-shadow:0 0 0 1px #e5a96f}
+.lodging-thumb{background:#f7ead9;color:#c98d55}
+.travel-row-num{background:var(--pink-50);color:var(--pink-600);font-weight:600}
+.travel-row.current .travel-row-num,.map-card.selected .travel-row-num{background:var(--pink-500);color:#fff;box-shadow:none}
+.travel-row-num.home{background:#eec39a;color:#fff}
+
+/* ---------- 旅途 / 行李 / 記帳 ---------- */
+.travel-card{background:#fff;padding:40px 36px}
+.travel-title{font-weight:600;letter-spacing:.04em}
+.travel-theme{color:var(--ink-soft);font-weight:500;letter-spacing:.1em}
+.travel-nav{border-radius:12px;letter-spacing:.14em}
+.travel-next{
+  background:var(--pink-500);border-radius:14px;box-shadow:none;
+  font-weight:600;letter-spacing:.18em;
+}
+.travel-next:hover{background:var(--pink-600)}
+.travel-next:active{transform:scale(.99);box-shadow:none}
+.progress-track{background:#f6e3e6;height:8px}
+.progress-fill{background:var(--pink-500);transition:width .5s ease}
+.packing-check{border:1px solid #e3d3d7;border-radius:8px;transition:all .2s ease}
+.packing-check.checked,.packing-row.done .packing-check{background:var(--pink-500);border-color:var(--pink-500)}
+.packing-progress-head{font-weight:600}
+.packing-progress-head b{font-family:var(--serif);font-weight:600}
+.bigtext-overlay{background:#fdfbfb}
+.bigtext-title{font-weight:600;color:var(--ink)}
+.bigtext-address{font-weight:500;color:#6d5c62}
+.bigtext-phrase{color:var(--pink-600);font-weight:600}
+.bigtext-phrase-btn.active{border-color:var(--pink-500);background:var(--pink-500);color:#fff;box-shadow:none}
+
+/* ---------- 手機 ---------- */
+@media(max-width:860px){
+  .content{padding:32px 20px 112px}
+  .sidebar{box-shadow:18px 0 44px rgba(61,52,56,.16)}
+  .bottom-nav{
+    background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:20px;
+    box-shadow:0 12px 32px rgba(61,52,56,.12);backdrop-filter:blur(10px);
+  }
+  .bottom-nav-item{color:#a68f95;font-weight:500;letter-spacing:.14em;transition:color .2s ease}
+  .bottom-nav-item .bottom-nav-icon{border-radius:12px;transition:background .2s ease,color .2s ease}
+  .bottom-nav-item.active{color:var(--pink-600)}
+  .bottom-nav-item.active .bottom-nav-icon{background:var(--pink-100);color:var(--pink-600);box-shadow:none;transform:none}
+  .bottom-nav-item:active{transform:none}
+  .hero-cover-copy{padding:30px 26px}
+  .hero-cover-copy h1{font-size:34px}
+  .hero-cover-default .hero-lamb{width:92px;height:92px}
+  .page-heading h1{font-size:28px}
+  .panel{padding:22px}
+  button:not(:disabled):active{transform:scale(.98)}
+  .primary-btn:not(:disabled):active{transform:scale(.98)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+  button:not(:disabled):hover,button:not(:disabled):active{transform:none}
+  .burst-particle{display:none}
+}
+
+/* 質感改版微調：麵包屑字距收一點、小羊退到右下不壓文字 */
+.crumb{letter-spacing:.18em}
+.hero-cover-default{place-items:end;padding:0 34px 88px 0}
+@media(max-width:860px){.hero-cover-default{padding:0 18px 96px 0}}
+
+.trip-chip{letter-spacing:.05em}
