@@ -83,7 +83,10 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     places: [],
     expenses: [],
     notes: [],
-    dayThemes: {}
+    dayThemes: {},
+    coverImage: '',
+    packing: null,
+    exchangeRate: 0.21
   }
 }
 
@@ -119,7 +122,14 @@ export function normalizeTrip(trip) {
     places: asArray(trip.places),
     expenses: asArray(trip.expenses),
     notes: asArray(trip.notes),
-    dayThemes: isObj(trip.dayThemes) ? trip.dayThemes : {}
+    dayThemes: isObj(trip.dayThemes) ? trip.dayThemes : {},
+    // 質感升級新欄位（向後相容：舊資料沒有就給預設值）
+    coverImage: (typeof trip.coverImage === 'string' && trip.coverImage.length <= 900000 &&
+      (/^data:image\/(png|jpeg|webp);base64,/i.test(trip.coverImage) || /^https?:\/\//i.test(trip.coverImage)))
+      ? trip.coverImage : '',
+    packing: Array.isArray(trip.packing) ? trip.packing : null,
+    exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 10)
+      ? Number(trip.exchangeRate) : 0.21
   }
 }
 

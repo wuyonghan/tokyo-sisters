@@ -95,7 +95,10 @@ export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBE
     note: link.note || '',
     link: link.url,
     status: '候選',
-    sourceLinkId: link.id
+    sourceLinkId: link.id,
+    ...(link.category ? { category: link.category } : {}),
+    ...(link.image ? { image: link.image } : {}),
+    ...(Number.isFinite(Number(link.lat)) && Number.isFinite(Number(link.lng)) ? { lat: Number(link.lat), lng: Number(link.lng) } : {})
   }
   return {
     ...trip,

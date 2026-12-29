@@ -1,0 +1,152 @@
+// 質感升級新增的純函式（匯率、座標、行李清單、旅途模式），方便測試。
+// 全部向後相容：舊資料沒有新欄位時給預設值，不 crash。
+
+export const DEFAULT_EXCHANGE_RATE = 0.21 // 1 JPY = 0.21 TWD
+
+export function normalizeRate(rate) {
+  const n = Number(rate)
+  return Number.isFinite(n) && n > 0 && n < 10 ? n : DEFAULT_EXCHANGE_RATE
+}
+
+export function expenseCurrency(expense) {
+  return expense?.currency === 'TWD' ? 'TWD' : 'JPY' // 舊支出沒有幣別欄位 → 日圓
+}
+
+// 換算成台幣（結算基準）
+export function toTWD(amount, currency, rate = DEFAULT_EXCHANGE_RATE) {
+  const n = Number(amount) || 0
+  return currency === 'TWD' ? n : n * normalizeRate(rate)
+}
+
+export function expenseTWD(expense, rate) {
+  return toTWD(expense?.amount, expenseCurrency(expense), rate)
+}
+
+export const formatJPY = n => `¥${Math.round(Number(n) || 0).toLocaleString('ja-JP')}`
+export const formatTWD = n => `NT$${Math.round(Number(n) || 0).toLocaleString('zh-TW')}`
+export function formatExpense(expense, rate) {
+  const cur = expenseCurrency(expense)
+  return cur === 'TWD' ? formatTWD(expense.amount) : formatJPY(expense.amount)
+}
+
+// ---------- 座標 ----------
+export function isValidCoord(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) &&
+    lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && !(lat === 0 && lng === 0)
+}
+
+export function itemCoord(item) {
+  const lat = Number(item?.lat), lng = Number(item?.lng)
+  return isValidCoord(lat, lng) ? { lat, lng } : null
+}
+
+// 解析使用者貼上的座標或 Google Maps 連結：
+// "35.68, 139.76"、.../@35.68,139.76,17z、?q=35.68,139.76、!3d35.68!4d139.76
+export function parseCoordinates(input) {
+  const text = String(input || '').trim()
+  if (!text) return null
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|query|ll|center)=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i,
+    /^(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)$/
+  ]
+  for (const re of patterns) {
+    const m = text.match(re)
+    if (m) {
+      const lat = Number(m[1]), lng = Number(m[2])
+      if (isValidCoord(lat, lng)) return { lat, lng }
+    }
+  }
+  return null
+}
+
+export function mapsSearchUrl(place) {
+  const coord = itemCoord(place)
+  const query = coord ? `${coord.lat},${coord.lng}`
+    : `${place?.name || place?.title || ''} ${place?.address || place?.area || ''}`.trim()
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+}
+
+export function mapsDirectionsUrl(place) {
+  const coord = itemCoord(place)
+  const dest = coord ? `${coord.lat},${coord.lng}`
+    : `${place?.name || place?.title || ''} ${place?.address || place?.area || ''}`.trim()
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
+}
+
+// ---------- 行李清單 ----------
+export const PACKING_CATEGORIES = ['證件與金錢', '電子用品', '藥品與盥洗', '衣物', '其他']
+export const DEFAULT_PACKING = [
+  ['護照', '證件與金錢'], ['錢包與信用卡', '證件與金錢'], ['外幣現金', '證件與金錢'],
+  ['機票／訂房確認信', '證件與金錢'], ['旅遊保險資料', '證件與金錢'],
+  ['手機充電線', '電子用品'], ['充電器／轉接頭', '電子用品'], ['行動電源（隨身攜帶）', '電子用品'],
+  ['耳機', '電子用品'], ['相機', '電子用品'],
+  ['常備藥品', '藥品與盥洗'], ['牙刷牙膏', '藥品與盥洗'], ['保養品與防曬', '藥品與盥洗'],
+  ['隱形眼鏡／眼鏡', '藥品與盥洗'], ['衛生用品', '藥品與盥洗'],
+  ['換洗衣物', '衣物'], ['睡衣', '衣物'], ['外套', '衣物'], ['好走的鞋', '衣物'], ['購物袋／行李秤', '其他'],
+  ['雨傘', '其他'], ['水壺', '其他'], ['零食', '其他']
+].map(([label, category], i) => ({ id: `pack-default-${i}`, label, category, done: false }))
+
+// packing 為 null/undefined（舊資料）→ 預設清單；陣列（包含空陣列）→ 照用
+export function normalizePacking(packing) {
+  if (!Array.isArray(packing)) return DEFAULT_PACKING.map(x => ({ ...x }))
+  return packing
+    .filter(x => x && typeof x === 'object' && String(x.label || '').trim())
+    .map((x, i) => ({
+      id: String(x.id || `pack-${i}`),
+      label: String(x.label).trim(),
+      category: PACKING_CATEGORIES.includes(x.category) ? x.category : '其他',
+      done: Boolean(x.done)
+    }))
+}
+
+export function packingProgress(packing) {
+  const list = normalizePacking(packing)
+  const done = list.filter(x => x.done).length
+  return { done, total: list.length, percent: list.length ? Math.round((done / list.length) * 100) : 0 }
+}
+
+// ---------- 旅途模式／倒數 ----------
+const TIME_WORDS = { '清晨': 360, '上午': 600, '中午': 720, '下午': 900, '傍晚': 1080, '晚上': 1140, '全天': 540, '一日遊': 480 }
+export function timeToMinutes(time) {
+  const text = String(time || '').trim()
+  const m = text.match(/(\d{1,2}):(\d{2})/)
+  if (m) return Number(m[1]) * 60 + Number(m[2])
+  for (const [word, mins] of Object.entries(TIME_WORDS)) if (text.includes(word)) return mins
+  return null
+}
+
+// 旅途模式一開始要顯示第幾站：
+// 過去的日期 → 全部完成（回傳 items.length）；未來的日期 → 第 0 站；
+// 今天 → 第一個時間還沒到的項目（沒時間的項目不跳過，維持順序）
+export function initialNextIndex(items, date, today, nowMinutes) {
+  const list = Array.isArray(items) ? items : []
+  if (!list.length) return 0
+  if (date < today) return list.length
+  if (date > today) return 0
+  const idx = list.findIndex(item => {
+    const mins = timeToMinutes(item?.time)
+    return mins === null || mins >= nowMinutes
+  })
+  return idx === -1 ? list.length : idx
+}
+
+export function daysUntil(startDate, today) {
+  const a = Date.parse(`${startDate}T00:00:00Z`), b = Date.parse(`${today}T00:00:00Z`)
+  if (Number.isNaN(a) || Number.isNaN(b)) return null
+  return Math.round((a - b) / 86400000)
+}
+
+export function countdownLabel(trip, today) {
+  if (!trip?.startDate || !trip?.endDate) return ''
+  if (today < trip.startDate) {
+    const d = daysUntil(trip.startDate, today)
+    return d === 1 ? '明天出發 ♡' : `還有 ${d} 天出發`
+  }
+  if (today <= trip.endDate) {
+    const day = daysUntil(today, trip.startDate) + 1
+    return `旅行第 ${day} 天 ♡`
+  }
+  return '這趟旅行結束了 ♡'
+}
