@@ -68,6 +68,13 @@ export default function App() {
   const [loadError,setLoadError] = useState('')
   const profilePrompted = useRef(false)
   const loadedForUser = useRef(null)
+  // 即時同步防覆蓋：儲存中/編輯中先擱置遠端更新，結束後再補抓
+  const dataRef = useRef(null)
+  const savingRef = useRef(0)
+  const pendingRemoteRef = useRef(false)
+  const refreshingRef = useRef(false)
+  const lastRemoteToastRef = useRef(0)
+  useEffect(() => { dataRef.current = data }, [data])
 
   useEffect(() => {
     if (!hasSupabase) { setData(loadLocal()); return }
@@ -125,6 +132,46 @@ export default function App() {
   const myProfile = user ? profiles[user.id] : null
   const isAdmin = !hasSupabase || Boolean(data?.isAdmin)
   const canManageAccess = isAdmin && !data?.legacy
+  // 即時同步：訂閱 trips 變更＋45 秒輪詢備援；絕不覆蓋未存的本機編輯
+  const modalOpen = Boolean(tripForm || profileOpen || accessOpen)
+  async function refreshRemote() {
+    if (!hasSupabase || !user || dataRef.current?.legacy || refreshingRef.current) return
+    const editing = modalOpen || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')
+    if (savingRef.current > 0 || editing) { pendingRemoteRef.current = true; return }
+    refreshingRef.current = true
+    try {
+      const remote = await loadWorkspace(user)
+      const local = dataRef.current
+      if (!local) return
+      const visible = w => JSON.stringify({ trips: w.trips, profiles: w.profiles, access: w.access, isAdmin: w.isAdmin })
+      if (visible(remote) === visible(local)) return // 自己儲存的回音，什麼都不做
+      const tripsChanged = JSON.stringify(remote.trips) !== JSON.stringify(local.trips)
+      const keepActive = remote.trips.some(t => t.id === local.activeTripId) ? local.activeTripId : remote.activeTripId
+      setData({ ...remote, activeTripId: keepActive })
+      if (tripsChanged && Date.now() - lastRemoteToastRef.current > 10000) {
+        lastRemoteToastRef.current = Date.now()
+        setToast('朋友更新了行程 ♡')
+      }
+    } catch { /* 暫時抓不到就等下次輪詢，不打擾使用者 */ }
+    finally { refreshingRef.current = false }
+  }
+  const refreshRef = useRef(refreshRemote)
+  refreshRef.current = refreshRemote
+  useEffect(() => {
+    if (!hasSupabase || !user || !data || data.legacy) return
+    const channel = supabase.channel('pengqu-trips')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, () => refreshRef.current())
+      .subscribe()
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') refreshRef.current() }, 45000)
+    const onFocusOut = () => setTimeout(() => { if (pendingRemoteRef.current) { pendingRemoteRef.current = false; refreshRef.current() } }, 300)
+    document.addEventListener('focusout', onFocusOut)
+    return () => { supabase.removeChannel(channel); clearInterval(timer); document.removeEventListener('focusout', onFocusOut) }
+  }, [user?.id, !!data, data?.legacy])
+  // 彈窗關閉後補抓擱置的遠端更新
+  useEffect(() => {
+    if (!modalOpen && pendingRemoteRef.current) { pendingRemoteRef.current = false; refreshRef.current() }
+  }, [modalOpen])
+
   // 第一次登入還沒設定名字時，自動跳出設定視窗（只跳一次，可關閉）
   useEffect(() => {
     if (user && data && !profiles[user.id]?.name && !profilePrompted.current) {
@@ -140,8 +187,13 @@ export default function App() {
 
   async function update(next) {
     setData(next)
+    savingRef.current += 1
     try { await saveWorkspace(next, user); setToast(hasSupabase ? '已儲存' : '已儲存於此裝置（尚未同步）') }
     catch(e) { setToast(`儲存失敗：${e.message}`) }
+    finally {
+      savingRef.current -= 1
+      if (savingRef.current === 0 && pendingRemoteRef.current) { pendingRemoteRef.current = false; refreshRef.current() }
+    }
   }
   function updateCurrentTrip(nextTrip) { update(replaceTrip(data, trip.id, nextTrip)) }
 
@@ -262,6 +314,7 @@ export default function App() {
           ? <div className="profile-list">{Object.entries(profiles).map(([id,profile])=><div className="profile-chip" key={id}><Avatar profile={profile} size={28}/><span>{profile.name || '未命名'}</span></div>)}</div>
           : <div className="avatars">{trip.members.map(name=><span key={name} title={name}>{name.slice(0,1)}</span>)}</div>}
         <p>{trip.members.join('・')}的旅行<br/>把想去的地方都收藏起來。</p>
+        <p className="install-hint">手機瀏覽器選單點「加入主畫面」，就能像 App 一樣開朋趣 ♡</p>
       </div>
     </aside>
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
@@ -278,6 +331,12 @@ export default function App() {
       </div>
       <footer>MADE WITH LOVE ♡ &nbsp; 朋趣 PENGQU</footer>
     </main>
+    <nav className="bottom-nav" aria-label="主要導覽">
+      {[['home','首頁',House],['itinerary','行程',CalendarDays],['inbox','收集箱',Link2],['expenses','記帳',Wallet]].map(([id,label,Icon])=>
+        <button key={id} className={page===id?'bottom-nav-item active':'bottom-nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}} aria-current={page===id?'page':undefined}>
+          <span className="bottom-nav-icon"><Icon size={21}/></span><span>{label}</span>
+        </button>)}
+    </nav>
     {tripForm&&<TripFormModal
       mode={tripForm.mode}
       initial={tripForm.mode==='edit' ? trip : null}

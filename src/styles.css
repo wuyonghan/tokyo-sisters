@@ -445,3 +445,28 @@ footer::after{content:" ✦ ♡";letter-spacing:4px}
 .lamb-mark{border-radius:28%;object-fit:cover;box-shadow:0 4px 14px #e56b9633}
 .trip-switcher-actions button{white-space:nowrap}
 .art-caption{right:26px;max-width:45%;text-align:right;overflow-wrap:anywhere}
+
+/* 手機 App 化：底部導覽（<=860px） */
+.bottom-nav{display:none}
+.install-hint{display:none}
+@media(max-width:860px){
+  .sidebar{transform:translateX(-100%);transition:transform .25s;width:270px;z-index:6}
+  .sidebar.open{transform:translateX(0)}
+  .mobile-close,.hamburger{display:block}
+  .scrim{display:block;position:fixed;inset:0;background:#4c333c55;z-index:5}
+  .main{margin:0;width:100%}
+  .content{padding-bottom:104px}
+  footer{padding-bottom:96px}
+  .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+  .install-hint{display:block;font-size:11px;line-height:1.7;opacity:.75}
+  .bottom-nav{display:flex;position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:7;
+    background:linear-gradient(180deg,#fffafc,#ffeef4);border:2px solid #ffd3e2;border-radius:26px;
+    box-shadow:0 10px 28px #e56b9640,inset 0 1px 0 #fff;padding:8px 6px calc(6px + env(safe-area-inset-bottom)*0)}
+  .bottom-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;
+    color:#b0768c;font-size:11px;font-weight:700;padding:5px 0 3px;border-radius:18px;cursor:pointer;
+    transition:transform .18s cubic-bezier(.34,1.65,.5,1),color .18s,background .18s}
+  .bottom-nav-item .bottom-nav-icon{display:grid;place-items:center;width:42px;height:30px;border-radius:999px;transition:background .18s,transform .18s cubic-bezier(.34,1.65,.5,1)}
+  .bottom-nav-item.active{color:#d84f83}
+  .bottom-nav-item.active .bottom-nav-icon{background:linear-gradient(180deg,#ffb9d2,#ff8fb8);color:#fff;box-shadow:0 4px 0 #e56b96;transform:translateY(-3px) scale(1.06)}
+  .bottom-nav-item:active{transform:scale(.92)}
+}
