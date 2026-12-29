@@ -153,3 +153,26 @@ test('順路排序：從住宿座標出發', () => {
   // 不合法起點退回原本行為（固定第一個有座標的站）
   assert.deepEqual(nearestNeighborOrder(items, { lat: 999, lng: 0 }).map(x => x.id), ['far', 'mid', 'near', 'none'])
 })
+
+import { computeSettlements, expenseTotals } from '../src/lib/features.js'
+import test2 from 'node:test'
+import assert2 from 'node:assert/strict'
+test2('computeSettlements 誰欠誰＋四捨五入尾差歸零', () => {
+  const t = computeSettlements([
+    { name: 'A', paid: 1000, share: 333.33 },
+    { name: 'B', paid: 0, share: 333.33 },
+    { name: 'C', paid: 0, share: 333.34 },
+  ])
+  assert2.equal(t.reduce((s, x) => s + x.amount, 0), 666)
+  assert2.ok(t.every(x => x.to === 'A' && Number.isInteger(x.amount)))
+  assert2.deepEqual(computeSettlements([{ name: 'A', paid: 100, share: 100 }]), [])
+})
+test2('expenseTotals 已付與分攤', () => {
+  const people = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }]
+  const totals = expenseTotals(
+    [{ amount: 1000, currency: 'JPY', payer: 'a', split: ['a', 'b'] }],
+    people, 0.21, v => v)
+  assert2.equal(totals[0].paid, 210)
+  assert2.equal(totals[0].share, 105)
+  assert2.equal(totals[1].share, 105)
+})

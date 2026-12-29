@@ -32,5 +32,10 @@
   </head>
   <body><div id="root"><div id="boot-splash" style="min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#FDFBFB;font-family:Georgia,'Noto Serif TC',serif">
 <div style="font-size:44px;letter-spacing:12px;color:#3D3438">朋趣</div>
-<div style="font-size:13px;letter-spacing:4px;color:#B49AA3">載入中 ♡</div></div></div><noscript><h1>朋趣</h1><p>朋友一起玩的旅行小天地。請開啟 JavaScript 後使用。</p></noscript><script type="module" src="/src/main.jsx"></script></body>
+<div style="font-size:13px;letter-spacing:4px;color:#B49AA3">載入中 ♡</div>
+<div id="boot-slow" style="display:none;flex-direction:column;align-items:center;gap:12px">
+<div style="font-size:13px;color:#8D7D82">網路有點慢，再等一下，或重新整理。</div>
+<button type="button" onclick="location.reload()" style="min-height:44px;padding:10px 24px;border:1px solid #E3D3D7;border-radius:12px;background:#fff;color:#3D3438;font-size:14px;cursor:pointer">重新整理</button>
+</div></div></div>
+<script>setTimeout(function(){var s=document.getElementById('boot-splash');if(s){var el=document.getElementById('boot-slow');if(el)el.style.display='flex'}},3000)</script><noscript><h1>朋趣</h1><p>朋友一起玩的旅行小天地。請開啟 JavaScript 後使用。</p></noscript><script type="module" src="/src/main.jsx"></script></body>
 </html>

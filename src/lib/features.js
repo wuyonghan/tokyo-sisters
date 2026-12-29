@@ -282,3 +282,39 @@ export function suggestLodgingName(trip) {
   if (/airbnb/i.test(joined)) return room ? `Airbnb（Room ${room[1]}）` : 'Airbnb'
   return ''
 }
+
+// 結算轉帳：輸入每人 {name, paid, share}（台幣），輸出 [{from,to,amount}]
+// 金額四捨五入到台幣元；四捨五入尾差併入餘額最大的人，確保總和為零。
+export function computeSettlements(totals) {
+  const balances = (totals || []).map(x => ({ name: x.name, balance: Math.round((x.paid || 0) - (x.share || 0)) }))
+  const residual = balances.reduce((s, x) => s + x.balance, 0)
+  if (residual !== 0 && balances.length) {
+    const target = balances.reduce((a, b) => Math.abs(b.balance) > Math.abs(a.balance) ? b : a)
+    target.balance -= residual
+  }
+  const debtors = balances.filter(x => x.balance < 0).map(x => ({ ...x, amount: -x.balance })).sort((a, b) => b.amount - a.amount)
+  const creditors = balances.filter(x => x.balance > 0).map(x => ({ ...x, amount: x.balance })).sort((a, b) => b.amount - a.amount)
+  const transfers = []
+  let i = 0, j = 0
+  while (i < debtors.length && j < creditors.length) {
+    const pay = Math.min(debtors[i].amount, creditors[j].amount)
+    if (pay > 0) transfers.push({ from: debtors[i].name, to: creditors[j].name, amount: pay })
+    debtors[i].amount -= pay; creditors[j].amount -= pay
+    if (debtors[i].amount === 0) i++
+    if (creditors[j].amount === 0) j++
+  }
+  return transfers
+}
+
+// 每人已付/應分攤（台幣）：resolveKey 把付款人/分攤值對應到 people 的 key
+export function expenseTotals(expenses, people, rate, resolveKey) {
+  const list = expenses || []
+  return (people || []).map(person => ({
+    key: person.key, name: person.label, profileId: person.profileId,
+    paid: list.filter(x => resolveKey(x.payer) === person.key).reduce((s, x) => s + expenseTWD(x, rate), 0),
+    share: list.reduce((s, x) => {
+      const keys = [...new Set((x.split || []).map(resolveKey).filter(Boolean))]
+      return s + (keys.includes(person.key) ? expenseTWD(x, rate) / keys.length : 0)
+    }, 0)
+  }))
+}

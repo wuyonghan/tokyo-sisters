@@ -14,7 +14,7 @@ import { displayName, effectiveMemberIds, approveMember, removeMember, likedById
 import { TOKYO_TRIP_ID, tripDates, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
 const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap })))
-import { normalizeRate, expenseCurrency, expenseTWD, formatJPY, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace } from './lib/features'
+import { normalizeRate, expenseCurrency, expenseTWD, formatJPY, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace, computeSettlements, expenseTotals } from './lib/features'
 import { findSpotImage, needsSpotImage, applyImageResult } from './lib/spot-images'
 import { detectMultiPlace, rowsToText, textToRows, splitLink } from './lib/split-places'
 import { withDeletedSeedIds } from './lib/seed'
@@ -594,6 +594,14 @@ function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
   const totalTWD=(trip.expenses||[]).reduce((s,e)=>s+expenseTWD(e,rate),0)
   const isTokyo=trip.id===TOKYO_TRIP_ID
   const [coverError,setCoverError]=useState('')
+  // 實用優先：今日/最近行程、集合資訊、記帳結算摘要放最上層
+  const today=todayLocal()
+  const focusDate=dates.includes(today)?today:(dates.find(d=>d>=today)||dates[dates.length-1])
+  const focusItems=trip.itinerary?.[focusDate]||[]
+  const focusLabel=focusDate===today?'今日行程':focusDate>today?`最近行程 · ${shortDate(focusDate)}`:`最後一天 · ${shortDate(focusDate)}`
+  const homePlace=lodgingPlace(trip.lodging)
+  const people=expensePeople(trip.expenses||[],memberIds,profiles,trip.memberUsers||{})
+  const settlements=computeSettlements(expenseTotals(trip.expenses||[],people,rate,v=>resolvePersonKey(v,trip.memberUsers||{})))
   async function onCover(e){
     const file=e.target.files?.[0]; e.target.value=''
     if(!file)return
@@ -621,6 +629,24 @@ function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
     </div>
   </section>
   {coverError&&<p className="form-error">{coverError}</p>}
+  <div className="priority-grid">
+    <button type="button" className="panel priority-card" onClick={()=>setPage('itinerary')}>
+      <span className="eyebrow">TODAY</span><h3>{focusLabel}</h3>
+      {focusItems.length?focusItems.slice(0,3).map(it=><p key={it.id}><b>{it.time}</b> {it.title}</p>):<p>這天還沒安排。</p>}
+      {focusItems.length>3&&<small>還有 {focusItems.length-3} 個…</small>}
+    </button>
+    <button type="button" className="panel priority-card" onClick={()=>setPage('map')}>
+      <span className="eyebrow">MEET UP</span><h3>集合資訊</h3>
+      {trip.flightInfo&&<p><Plane size={14}/> {trip.flightInfo.outbound.code} · {trip.flightInfo.outbound.detail}</p>}
+      {homePlace?<p><House size={14}/> {homePlace.title}{homePlace.address?` · ${homePlace.address}`:''}</p>:<p>住宿還沒設定。</p>}
+      <small>{rangeLabel(trip)} · {memberNames.join('・')||'還沒有成員'}</small>
+    </button>
+    <button type="button" className="panel priority-card" onClick={()=>setPage('expenses')}>
+      <span className="eyebrow">SETTLEMENT</span><h3>記帳結算</h3>
+      <p className="priority-amount">{formatTWD(totalTWD)} <small>總支出（台幣）</small></p>
+      {!(trip.expenses||[]).length?<p>還沒記帳。</p>:settlements.length?settlements.slice(0,2).map((t,i)=><p key={i}><b>{t.from}</b> 付給 <b>{t.to}</b> {formatTWD(t.amount)}</p>):<p>已結清。</p>}
+    </button>
+  </div>
   <div className="section-title"><div><div className="eyebrow">OUR JOURNEY</div><h2>總覽</h2></div><span className="muted">{shortDate(trip.startDate)} — {shortDate(trip.endDate)}</span></div>
   <div className="stats-grid">
     <Stat icon={CalendarDays} label="天數" value={`${dates.length} DAYS`} note={rangeLabel(trip)}/>
@@ -643,17 +669,20 @@ function Stat({icon:Icon,label,value,note}) { return <div className="stat-card">
 
 function Itinerary({trip,update,dates,selectedDate,setSelectedDate,showBig}) {
   const [form,setForm]=useState({time:'上午',title:'',area:'',note:''})
+  const [formOpen,setFormOpen]=useState(false)
   const items=trip.itinerary?.[selectedDate]||[]
   const home=lodgingPlace(trip.lodging)
   const lodgingRow=(kind)=>(<div className="timeline-item lodging-timeline-item" key={`lodging-${kind}`}><div className="timeline-dot lodging-dot"/><div className="timeline-time"><House size={13}/>{kind==='start'?'出發':'結束'}</div><div className="timeline-card lodging-timeline-card"><span className="item-thumb item-thumb-icon lodging-thumb"><House size={20}/></span><div className="timeline-card-body"><h4>{kind==='start'?`從${home.title}出發`:`回${home.title}`}</h4>{home.address&&<p className="item-address">{home.address}</p>}{home.note&&<small>{home.note}</small>}<div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(home))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(home)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航回住宿</a></div></div></div></div>)
   const theme=trip.dayThemes?.[selectedDate]
-  function add(e){e.preventDefault();if(!form.title.trim())return;update({...trip,itinerary:{...trip.itinerary,[selectedDate]:[...items,{...form,id:uid()}]}});setForm({time:'上午',title:'',area:'',note:''})}
+  function add(e){e.preventDefault();if(!form.title.trim())return;update({...trip,itinerary:{...trip.itinerary,[selectedDate]:[...items,{...form,id:uid()}]}});setForm({time:'上午',title:'',area:'',note:''});setFormOpen(false)}
   function remove(id){update(withDeletedSeedIds({...trip,itinerary:{...trip.itinerary,[selectedDate]:items.filter(x=>x.id!==id)}},id))}
   return <><PageHeading eyebrow="PLAN YOUR DAYS" title="行程" desc="一天排一兩個區域就好。"/>
     <div className="date-strip" style={{gridTemplateColumns:`repeat(${Math.min(dates.length,8)},1fr)`}}>{dates.map(d=><button key={d} onClick={()=>setSelectedDate(d)} className={selectedDate===d?'date-pill selected':'date-pill'}><small>{monthOf(d)}</small><b>{Number(d.slice(8,10))}</b><span>{weekdayOf(d)}</span></button>)}</div>
     <div className="itinerary-layout"><div className="panel itinerary-panel"><div className="panel-head"><div><div className="eyebrow">{selectedDate.replaceAll('-','.')}</div><h3>{theme?.theme||'Today’s little adventure'} {theme?.status&&<span className={`status-tag ${theme.status==='候選'?'candidate':'confirmed'}`}>{theme.status}</span>}</h3></div><span className="count-badge">{items.length} ITEMS</span></div>
       {items.length===0&&!home?<div className="empty-state">今天沒安排。去收集箱加入吧。</div>:<div className="timeline">{home&&lodgingRow('start')}{items.length===0&&<div className="empty-state">今天沒安排。去收集箱加入吧。</div>}{items.map((it)=><div className="timeline-item" key={it.id}><div className="timeline-dot"/><div className="timeline-time"><Clock3 size={13}/>{it.time}</div><div className="timeline-card">{it.image?<img className="item-thumb" src={it.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>:(()=>{const CatIcon=CATEGORY_ICONS[it.category]||MapPin;return <span className="item-thumb item-thumb-icon"><CatIcon size={20}/></span>})()}<div className="timeline-card-body"><h4>{it.title}{it.status&&<span className={`status-tag ${it.status==='候選'?'candidate':'confirmed'}`}>{it.status}</span>}</h4><p><MapPin size={13}/>{it.area||'地點待補'}</p>{it.address&&<p className="item-address">{it.address}</p>}{it.note&&<small>{it.note}</small>}{it.link&&<a className="item-link" href={it.link} target="_blank" rel="noreferrer">看影片 <ExternalLink size={11}/></a>}<div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(it)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a></div></div><button className="icon-button" onClick={()=>remove(it.id)} aria-label="刪除"><Trash2 size={15}/></button></div></div>)}{home&&items.length>0&&lodgingRow('end')}</div>}
-    </div><form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD A STOP</div><h3>新增行程</h3><label>時間<select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['上午','中午','下午','晚上','全天','自訂時間'].map(x=><option key={x}>{x}</option>)}</select></label><label>景點／活動<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="想去的地方..." required/></label><label>區域<input value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="例如：淺草"/></label><label>備註<textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder="備註…"/></label><button className="primary-btn"><Plus size={16}/> 加入行程</button></form></div>
+    </div>{!formOpen
+      ?<button type="button" className="outline-btn add-toggle" onClick={()=>setFormOpen(true)}><Plus size={16}/> 新增行程</button>
+      :<form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD A STOP</div><h3>新增行程</h3><label>時間<select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['上午','中午','下午','晚上','全天','自訂時間'].map(x=><option key={x}>{x}</option>)}</select></label><label>景點／活動<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="想去的地方..." required/></label><label>區域<input value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="例如：淺草"/></label><label>備註<textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder="備註…"/></label><div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setFormOpen(false)}>取消</button><button className="primary-btn" disabled={!form.title.trim()}><Plus size={16}/> 加入行程</button></div></form>}</div>
   </>;
 }
 function Weather() {
@@ -694,6 +723,8 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
   const [imageUrlDraft,setImageUrlDraft]=useState('')
   const [splitState,setSplitState]=useState(null) // {id, text}
   const [importOpen,setImportOpen]=useState(false)
+  const [formOpen,setFormOpen]=useState(false)
+  const [imageError,setImageError]=useState('')
   const tripRef=useRef(trip); tripRef.current=trip
   const updateRef=useRef(update); updateRef.current=update
   const imageQueueRef=useRef(new Set())
@@ -744,7 +775,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
     }else{
       update({...trip,links:[item,...links]})
     }
-    resetForm()
+    resetForm();setFormOpen(false)
   }
   const guideLinks=links.filter(isGuideLink)
   function moveGuides(ids){
@@ -812,7 +843,8 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
   }
   function applyManualImage(link){
     const url=imageUrlDraft.trim()
-    if(!/^https?:\/\//i.test(url)&&!url.startsWith('data:image'))return
+    if(!/^https?:\/\//i.test(url)&&!url.startsWith('data:image')){setImageError('請貼上 https:// 開頭的圖片網址。');return}
+    setImageError('')
     patchLink(link.id,{image:url,imageSource:'手動設定',imageTried:true})
     setBrokenImages(prev=>({...prev,[link.id]:false}))
     setImageEditId(null);setImageUrlDraft('')
@@ -850,10 +882,12 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
       <span>{guideLinks.length} 則攻略，不用投票，收進備忘？</span>
       <button type="button" className="primary-btn" onClick={()=>moveGuides(null)}><BookmarkPlus size={15}/> 全部移過去</button>
     </div>}
-    <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>新增情報</h3>
+    {!formOpen
+      ?<button type="button" className="primary-btn add-toggle" onClick={()=>setFormOpen(true)}><Plus size={16}/> 新增情報</button>
+      :<form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>新增情報</h3>
       <div className="form-row url-row"><input type="url" required value={url} onChange={e=>onUrlChange(e.target.value)} onPaste={onUrlPaste} placeholder="貼上網址 https://..."/><button type="button" className="outline-btn fetch-btn" onClick={fetchPreview} disabled={!url.trim()||preview.status==='loading'}><Sparkles size={14}/> {preview.status==='loading'?'抓取中…':'自動抓取'}</button><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類">{linkCategories.map(x=><option key={x}>{x}</option>)}</select></div>
       {preview.status!=='idle'&&<div className={`preview-status ${preview.status}`} role="status">{preview.image&&preview.forUrl===url.trim()&&<img className="preview-thumb" src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>}<p>{preview.message}</p></div>}
-      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="備註…"/><div className="form-foot"><small>IG／Threads 可能抓不到，手填也可以。</small><button className="primary-btn"><Plus size={16}/> {category==='攻略'?'收進備忘':'收進收集箱'}</button></div></form>
+      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="備註…"/><div className="form-foot"><small>IG／Threads 可能抓不到，手填也可以。</small><span className="form-foot-actions"><button type="button" className="outline-btn" onClick={()=>setFormOpen(false)}>取消</button><button className="primary-btn" disabled={!url.trim()||preview.status==='loading'}><Plus size={16}/> {category==='攻略'?'收進備忘':'收進收集箱'}</button></span></div></form>}
     <div className="section-title"><div><div className="eyebrow">SAVED LINKS</div><h2>情報</h2></div><span className="muted">{shown.length} / {links.length} LINKS</span></div>
     <div className="filter-chips">{['全部',...linkCategories].map(c=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}{c!=='全部'&&<span>{links.filter(x=>x.category===c).length}</span>}</button>)}</div>
     <div className="saved-list">{shown.map(x=>{
@@ -871,13 +905,13 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
           {showImage
             ?<img className="spot-hero-img" src={x.image} alt={x.title||'景點圖片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setBrokenImages(prev=>({...prev,[x.id]:true}))}/>
             :<div className="spot-hero-placeholder"><span>{x.category||'情報'}</span>{fetchingImages[x.id]&&<small>找圖片中…</small>}</div>}
-          <div className="spot-hero-tags"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}</div>
+          <div className="spot-hero-tags"><span className="tag">{x.category||'其他'}</span></div>
           {showImage&&x.imageSource&&<span className="spot-image-source">圖片：{x.imageSource}</span>}
           <button className="icon-button spot-delete" onClick={()=>del(x.id)} aria-label="刪除"><Trash2 size={15}/></button>
         </div>
         <div className="saved-body">
         <a className="spot-title" href={x.url} target="_blank" rel="noreferrer">{x.title||x.url}<ExternalLink size={14}/></a>
-        {formatRating(x)&&<p className="spot-rating">{formatRating(x)}</p>}
+        {(formatRating(x)||x.area)&&<p className="spot-rating">{[formatRating(x),x.area].filter(Boolean).join(' · ')}</p>}
         {x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'—'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
         {multi.length>=2&&<button type="button" className="split-banner" onClick={()=>openSplit(x)} disabled={!isMember}>
           <Sparkles size={16}/><span>這支有 {multi.length} 間，拆成 {multi.length} 張？</span><span className="split-banner-cta">拆分</span>
@@ -914,6 +948,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
           <input type="url" value={imageUrlDraft} onChange={e=>setImageUrlDraft(e.target.value)} placeholder="貼上圖片網址 https://..."/>
           <button type="button" className="outline-btn" onClick={()=>applyManualImage(x)}>用這張</button>
           <label className="outline-btn image-upload-btn">上傳照片<input type="file" accept="image/*" hidden onChange={e=>uploadSpotImage(x,e.target.files?.[0])}/></label>
+          {imageError&&<p className="form-error" role="alert">{imageError}</p>}
         </div>}
         <div className="add-itinerary-row">
           <label>日期<select value={dateChoice[x.id]||defaultDateForLink(x,{id:trip.id,dates})} onChange={e=>setDateChoice({...dateChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{dates.map(d=><option key={d} value={d}>{shortDate(d)}（{weekdayOf(d)}）</option>)}</select></label>
@@ -1011,56 +1046,52 @@ function Expenses({trip,update,memberIds=[],profiles={},userId}) {
   const labelOf=key=>people.find(p=>p.key===key)?.label||key
   const [form,setForm]=useState({title:'',amount:'',currency:'JPY',payer:userId&&memberIds.includes(userId)?userId:(memberIds[0]||''),split:[...memberIds],date:trip.startDate})
   const [rateInput,setRateInput]=useState(String(rate))
+  const [formOpen,setFormOpen]=useState(false)
+  const [rateOpen,setRateOpen]=useState(false)
+  const [formError,setFormError]=useState('')
+  const [rateError,setRateError]=useState('')
   const list=list0
-  function add(e){e.preventDefault();if(!form.title||Number(form.amount)<=0||!form.split.length)return;update({...trip,expenses:[{...form,id:uid(),amount:Number(form.amount)},...list]});setForm({...form,title:'',amount:''})}
+  function add(e){
+    e.preventDefault()
+    if(!form.title.trim()){setFormError('請填項目名稱。');return}
+    if(!(Number(form.amount)>0)){setFormError('金額要大於 0。');return}
+    if(!form.split.length){setFormError('至少選一位分攤成員。');return}
+    setFormError('')
+    update({...trip,expenses:[{...form,title:form.title.trim(),id:uid(),amount:Number(form.amount)},...list]})
+    setForm({...form,title:'',amount:''});setFormOpen(false)
+  }
   function del(id){update({...trip,expenses:list.filter(x=>x.id!==id)})}
   function saveRate(){
     const next=Number(rateInput)
-    if(!Number.isFinite(next)||next<=0||next>=10){setRateInput(String(rate));return}
+    if(!Number.isFinite(next)||next<=0||next>=10){setRateError('匯率要在 0 到 10 之間，例如 0.21。');setRateInput(String(rate));return}
+    setRateError('')
     if(next!==rate)update({...trip,exchangeRate:next})
   }
   const totalTWD=list.reduce((s,x)=>s+expenseTWD(x,rate),0)
   const totalJPY=list.filter(x=>expenseCurrency(x)==='JPY').reduce((s,x)=>s+Number(x.amount||0),0)
-  const totals=people.map(person=>({key:person.key,name:person.label,profileId:person.profileId,
-    paid:list.filter(x=>resolvePersonKey(x.payer,memberUsers)===person.key).reduce((s,x)=>s+expenseTWD(x,rate),0),
-    share:list.reduce((s,x)=>{
-      const keys=[...new Set((x.split||[]).map(v=>resolvePersonKey(v,memberUsers)).filter(Boolean))]
-      return s+(keys.includes(person.key)?expenseTWD(x,rate)/keys.length:0)
-    },0)}))
-  const settlements=useMemo(()=>{
-    const balances=totals.map(x=>({name:x.name,balance:Math.round(x.paid-x.share)}))
-    const residual=balances.reduce((s,x)=>s+x.balance,0)
-    if(residual!==0&&balances.length){
-      const target=balances.reduce((a,b)=>Math.abs(b.balance)>Math.abs(a.balance)?b:a)
-      target.balance-=residual
-    }
-    const debtors=balances.filter(x=>x.balance<0).map(x=>({...x,amount:-x.balance})).sort((a,b)=>b.amount-a.amount)
-    const creditors=balances.filter(x=>x.balance>0).map(x=>({...x,amount:x.balance})).sort((a,b)=>b.amount-a.amount)
-    const transfers=[]
-    let i=0,j=0
-    while(i<debtors.length&&j<creditors.length){
-      const pay=Math.min(debtors[i].amount,creditors[j].amount)
-      if(pay>0)transfers.push({from:debtors[i].name,to:creditors[j].name,amount:pay})
-      debtors[i].amount-=pay;creditors[j].amount-=pay
-      if(debtors[i].amount===0)i++
-      if(creditors[j].amount===0)j++
-    }
-    return transfers
-  },[list,people.map(p=>p.key).join(','),rate])
+  const totals=expenseTotals(list,people,rate,v=>resolvePersonKey(v,memberUsers))
+  const settlements=useMemo(()=>computeSettlements(totals),[list,people.map(p=>p.key).join(','),rate])
   const isTokyo=trip.id===TOKYO_TRIP_ID
   return <><PageHeading eyebrow="TRIP BUDGET" title="記帳" desc="日圓、台幣都能記，結算換台幣。"/>
     <div className="expense-total panel"><div><div className="eyebrow">TOTAL EXPENSES</div><small>總額（台幣）</small><strong>{formatTWD(totalTWD)}</strong>{totalJPY>0&&<small>日圓 {formatJPY(totalJPY)} · 匯率 {rate}</small>}</div><Wallet size={38}/></div>
     <div className="expense-layout"><div>
-    <form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD EXPENSE</div><h3>新增支出</h3><label>項目<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：晚餐"/></label>
+    {!formOpen
+      ?<button type="button" className="primary-btn add-toggle" onClick={()=>setFormOpen(true)}><Plus size={16}/> 新增支出</button>
+      :<form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD EXPENSE</div><h3>新增支出</h3><label>項目<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：晚餐"/></label>
       <div className="form-row amount-row"><label>金額<input required type="number" min="1" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0"/></label>
-      <label>幣別<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="JPY">日圓 ¥</option><option value="TWD">台幣 NT$</option></select></label></div>
-      {form.amount>0&&<p className="form-hint">約 {formatTWD(expenseTWD(form,rate))}</p>}
-      <label>付款人<select value={form.payer} onChange={e=>setForm({...form,payer:e.target.value})}>{memberIds.map(id=><option key={id} value={id}>{displayName(profiles[id],'成員')}{id===userId?'（你）':''}</option>)}</select></label><label>分攤成員<div className="check-row">{memberIds.map(id=><label className="check" key={id}><input type="checkbox" checked={form.split.includes(id)} onChange={e=>setForm({...form,split:e.target.checked?[...form.split,id]:form.split.filter(y=>y!==id)})}/><Avatar profile={profiles[id]} size={22}/>{displayName(profiles[id],'成員')}</label>)}</div></label><label>日期<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><button className="primary-btn"><Plus size={16}/> 新增支出</button></form>
-    <div className="panel rate-panel"><div className="eyebrow">EXCHANGE RATE</div><h3>匯率設定</h3>
-      <label className="rate-row">1 日圓 = <input type="number" step="0.001" min="0.001" value={rateInput} onChange={e=>setRateInput(e.target.value)} onBlur={saveRate} aria-label="匯率"/> 台幣</label>
-      <p className="form-hint">改完自動儲存。</p></div>
+      <label>幣別<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="JPY">¥ 日圓 JPY</option><option value="TWD">NT$ 台幣 TWD</option></select></label></div>
+      {form.amount>0&&<p className="form-hint">{form.currency==='JPY'?`¥${Number(form.amount).toLocaleString('ja-JP')} ≈ ${formatTWD(expenseTWD(form,rate))}`:`${formatTWD(form.amount)}（台幣，不換算）`}</p>}
+      <label>付款人<select value={form.payer} onChange={e=>setForm({...form,payer:e.target.value})}>{memberIds.map(id=><option key={id} value={id}>{displayName(profiles[id],'成員')}{id===userId?'（你）':''}</option>)}</select></label><label>分攤成員<div className="check-row">{memberIds.map(id=><label className="check" key={id}><input type="checkbox" checked={form.split.includes(id)} onChange={e=>setForm({...form,split:e.target.checked?[...form.split,id]:form.split.filter(y=>y!==id)})}/><Avatar profile={profiles[id]} size={22}/>{displayName(profiles[id],'成員')}</label>)}</div></label><label>日期<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
+      {formError&&<p className="form-error" role="alert">{formError}</p>}
+      <div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setFormOpen(false)}>取消</button><button className="primary-btn" disabled={!form.title.trim()||!(Number(form.amount)>0)||!form.split.length}><Plus size={16}/> 新增支出</button></div></form>}
+    {!rateOpen
+      ?<button type="button" className="outline-btn add-toggle rate-toggle" onClick={()=>setRateOpen(true)}>匯率 1 ¥ = NT$ {rate} · 調整</button>
+      :<div className="panel rate-panel"><div className="eyebrow">EXCHANGE RATE</div><h3>匯率設定</h3>
+      <label className="rate-row">1 日圓 ¥ = <input type="number" step="0.001" min="0.001" value={rateInput} onChange={e=>setRateInput(e.target.value)} onBlur={saveRate} aria-label="匯率"/> 台幣 NT$</label>
+      {rateError?<p className="form-error" role="alert">{rateError}</p>:<p className="form-hint">改完自動儲存。</p>}
+      <button type="button" className="outline-btn" onClick={()=>{saveRate();setRateOpen(false)}}>完成</button></div>}
     </div>
-    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>結算（台幣）</h3>{!list.length?<p className="settlement-empty">還沒記帳。{isTokyo?'KKday NT$1,604 可用台幣記。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">已結清。</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate)}{expenseCurrency(x)==='JPY'&&<small className="txn-twd">≈ {formatTWD(expenseTWD(x,rate))}</small>}</strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒記帳。</div>}</div></div></div>
+    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>結算（台幣 NT$）</h3><p className="form-hint">日圓 ¥ 以匯率 {rate} 換台幣；金額四捨五入到元，尾差併入餘額最大的人。</p>{!list.length?<p className="settlement-empty">還沒記帳。{isTokyo?'KKday NT$1,604 可用台幣記。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">已結清。</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate)}<small className="txn-twd">{expenseCurrency(x)==='JPY'?`JPY ≈ ${formatTWD(expenseTWD(x,rate))}`:'TWD'}</small></strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒記帳。</div>}</div></div></div>
   </>;
 }
 function Notes({trip,update}) {

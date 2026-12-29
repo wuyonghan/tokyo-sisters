@@ -1373,3 +1373,48 @@ body{font-size:var(--text-body);background:var(--bg)}
   .hero-cover-copy{margin:var(--space-2);padding:var(--space-3)}
   .saved-body p{font-size:13px}
 }
+
+/* ============================================================
+   嚴格審稿修正（2026-12-30）：優先級、防呆、視覺收斂
+   ============================================================ */
+html,body{overflow-x:hidden}
+img{max-width:100%}
+
+/* 首頁優先級三卡：今日行程 / 集合資訊 / 記帳結算 */
+.priority-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-2);margin:var(--space-3) 0}
+.priority-card{text-align:left;cursor:pointer;display:grid;gap:6px;align-content:start;font:inherit;color:var(--ink)}
+.priority-card h3{font-family:var(--serif);font-size:var(--text-h3);margin:0 0 4px}
+.priority-card p{margin:0;font-size:13px;line-height:1.65;color:var(--ink-soft);display:flex;gap:6px;align-items:baseline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.priority-card small{font-size:12px;color:var(--ink-soft)}
+.priority-card .priority-amount{font-family:var(--serif);font-size:22px;color:var(--ink)}
+@media(max-width:860px){.priority-grid{grid-template-columns:1fr}}
+
+/* 表單收合切換鈕 */
+.add-toggle{width:100%;justify-content:center;margin-bottom:var(--space-2)}
+.rate-toggle{margin-top:var(--space-1)}
+.form-foot-actions{display:inline-flex;gap:8px}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+
+/* 篩選列：單列內部橫滑，頁面不橫捲 */
+.filter-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.filter-chips::-webkit-scrollbar{display:none}
+.filter-chip{flex-shrink:0;white-space:nowrap}
+
+/* 圖片固定比例＋焦點安全區 */
+.spot-hero{aspect-ratio:16/9}
+.spot-hero-img,.guide-note-hero img,.hero-cover-img{object-fit:cover;object-position:center 42%}
+.guide-note-hero{aspect-ratio:16/9;overflow:hidden}
+.item-thumb,.map-card-thumb{aspect-ratio:1/1;object-fit:cover;object-position:center}
+.preview-thumb{width:64px;height:48px;aspect-ratio:4/3;object-fit:cover;object-position:center;border-radius:8px}
+.profile-avatar{object-fit:cover;object-position:center}
+
+/* 視覺收斂：少邊框、少徽章、動效 ≤400ms */
+.like-zone{border:0}
+.guide-banner{border:1px solid var(--line)}
+.empty-state{border:1px solid var(--line)}
+.import-preview{border:1px solid var(--line)}
+.big-like-btn.liked .like-heart-icon,.like-btn.liked .like-heart{animation-duration:.35s}
+.progress-fill{transition:width .35s ease}
+.burst-particle{display:none}
+.nav-item.active svg,.profile-btn:hover .profile-avatar,.profile-chip:hover .profile-avatar{animation:none}
+.avatar-choice.selected{animation:none;box-shadow:0 0 0 3px var(--pink-100)}
