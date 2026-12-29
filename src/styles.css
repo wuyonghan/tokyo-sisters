@@ -939,3 +939,6 @@ body{line-height:1.65}
 .sidebar nav{gap:4px}
 .nav-item{padding:10px 12px}
 .trip-switcher-actions button{white-space:nowrap;font-size:9px;padding:7px 2px}
+
+/* 手機模擬器 QA：側邊抽屜要蓋過底部導覽列 */
+@media(max-width:860px){.sidebar{z-index:30}.scrim{z-index:29}}
