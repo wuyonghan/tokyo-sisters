@@ -176,3 +176,27 @@ test2('expenseTotals 已付與分攤', () => {
   assert2.equal(totals[0].share, 105)
   assert2.equal(totals[1].share, 105)
 })
+
+import { linkLabel, splitTextLinks, canShowBigText } from '../src/lib/features.js'
+test2('linkLabel 依網域給精簡標籤', () => {
+  assert2.equal(linkLabel('https://www.instagram.com/reel/abc/'), 'IG 影片 ↗')
+  assert2.equal(linkLabel('https://maps.app.goo.gl/xyz'), '地圖 ↗')
+  assert2.equal(linkLabel('https://example.com/a'), '連結 ↗')
+  const parts = splitTextLinks('看這個 https://www.instagram.com/reel/abc/ 很讚')
+  assert2.equal(parts.length, 3)
+  assert2.equal(parts[1].label, 'IG 影片 ↗')
+})
+test2('canShowBigText 只給實體店家', () => {
+  assert2.equal(canShowBigText({ category: '餐廳', title: '拉麵' }), true)
+  assert2.equal(canShowBigText({ category: '交通', title: '地鐵券' }), false)
+  assert2.equal(canShowBigText({ title: '星宇航空 JX800 桃園 → 成田', area: '機場' }), false)
+  assert2.equal(canShowBigText({ title: '從住宿出發', isLodging: true }), false)
+  assert2.equal(canShowBigText({ title: '淺草寺', address: '浅草2-3-1' }), true)
+})
+
+import { timeOrderWarning } from '../src/lib/features.js'
+test2('timeOrderWarning 時間倒退提醒', () => {
+  assert2.ok(timeOrderWarning([{ title: '午餐', time: '12:00' }], '10:00').includes('午餐'))
+  assert2.equal(timeOrderWarning([{ title: '午餐', time: '12:00' }], '13:00'), '')
+  assert2.equal(timeOrderWarning([{ title: '午餐', time: '中午' }], '10:00'), '')
+})

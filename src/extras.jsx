@@ -7,7 +7,7 @@ import {
 import {
   normalizePacking, packingProgress, PACKING_CATEGORIES,
   initialNextIndex, mapsDirectionsUrl,
-  normalizeLodging, lodgingPlace, suggestLodgingName, parseCoordinates, itemCoord, isValidCoord
+  normalizeLodging, lodgingPlace, suggestLodgingName, parseCoordinates, itemCoord, isValidCoord, canShowBigText
 } from './lib/features'
 
 const uid = () => crypto.randomUUID?.() || String(Date.now() + Math.random())
@@ -75,6 +75,7 @@ async function toJapanese(text) {
 export function BigTextOverlay({ data, onClose }) {
   const [phrase, setPhrase] = useState(0)
   const [ja, setJa] = useState(null)
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!data) return
     setPhrase(0); setJa(null)
@@ -92,25 +93,36 @@ export function BigTextOverlay({ data, onClose }) {
   const title = ja?.title ?? data.titleJa ?? data.title
   const address = ja?.address ?? data.addressJa ?? (data.address || data.area)
   const showOriginal = (title !== data.title || address !== (data.address || data.area)) && data.title
+  async function copyJa() {
+    const text = [JA_PHRASES[phrase].ja, title, address].filter(Boolean).join('\n')
+    try { await navigator.clipboard.writeText(text); setCopied(true) } catch { setCopied(false) }
+  }
   return <div className="bigtext-overlay" onClick={onClose} role="dialog" aria-label="給店員看（日文）">
-    <div className="bigtext-card">
+    <div className="bigtext-card" onClick={e => e.stopPropagation()}>
+      <button type="button" className="bigtext-close" onClick={onClose} aria-label="關閉"><X size={22}/></button>
       <div className="bigtext-phrase">{JA_PHRASES[phrase].ja}</div>
       <div className="bigtext-title" lang="ja">{title}</div>
       {address && <div className="bigtext-address" lang="ja">{address}</div>}
       {!ja && (needsJa(data.title) || needsJa(data.address)) && <div className="bigtext-translating">日文翻譯中…</div>}
+      {data.note && <div className="bigtext-note">{data.note}</div>}
       {showOriginal && <div className="bigtext-original">{data.title}{data.address ? ` · ${data.address}` : ''}</div>}
       <div className="bigtext-phrases" onClick={e => e.stopPropagation()}>
         {JA_PHRASES.map((p, i) => <button key={p.zh} type="button"
           className={`bigtext-phrase-btn${i === phrase ? ' active' : ''}`}
           onClick={() => setPhrase(i)}>{p.zh}</button>)}
       </div>
-      <div className="bigtext-label">給店員／司機看 · 點空白處關閉</div>
+      <div className="bigtext-actions">
+        <button type="button" className="primary-btn" onClick={copyJa}>{copied ? '已複製 ♡' : '複製日文店名地址'}</button>
+        <button type="button" className="outline-btn" onClick={onClose}>關閉</button>
+      </div>
+      <div className="bigtext-label">給店員／司機看</div>
     </div>
   </div>
 }
 export const bigTextOf = item => ({
   title: item.name || item.title || '', address: item.address || '', area: item.area || '',
   titleJa: item.nameJa || item.titleJa || '', addressJa: item.addressJa || '',
+  note: item.note || '',
 })
 
 // ---------- 住宿設定（行程層級；設定後每天自動從住宿出發、回住宿） ----------
@@ -188,7 +200,6 @@ export function LodgingSettings({ trip, update, showBig }) {
           : <p className="lodging-sub">設定後，每天自動從這裡出發、回來。</p>}
       </div>
       {!editing && <span className="lodging-head-actions">
-        {place && showBig && <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(place))}><Type size={12}/> 給店員看</button>}
         <button type="button" className="outline-btn" onClick={openForm}><Pencil size={13}/> {lodging ? '編輯住宿' : '設定住宿'}</button>
       </span>}
     </div>
@@ -300,11 +311,14 @@ export function TravelMode({ trip, dates, showBig, setPage }) {
             {current.note && <p className="travel-note">{current.note}</p>}
             <div className="travel-actions">
               <a className="primary-btn travel-nav" href={mapsDirectionsUrl(current)} target="_blank" rel="noreferrer"><Navigation size={16}/> 導航去這裡</a>
-              <button className="outline-btn" onClick={() => showBig(bigTextOf(current))}><Type size={15}/> 給店員看</button>
+              {canShowBigText(current) && <button className="outline-btn" onClick={() => showBig(bigTextOf(current))}><Type size={15}/> 給店員看</button>}
             </div>
-            <button className="travel-next" onClick={() => setIndex(index + 1)}>
-              到了，下一站 <ChevronRight size={17}/>
-            </button>
+            <div className="travel-step-actions">
+              <button type="button" className="outline-btn travel-prev" disabled={index === 0} onClick={() => setIndex(index - 1)}>上一步</button>
+              <button className="travel-next" onClick={() => setIndex(index + 1)}>
+                到了，下一站 <ChevronRight size={17}/>
+              </button>
+            </div>
             {items[index + 1]
               ? <p className="travel-after">再來是：{items[index + 1].time} · {items[index + 1].title}</p>
               : home && <p className="travel-after">結束後回{home.title}。</p>}
@@ -315,7 +329,6 @@ export function TravelMode({ trip, dates, showBig, setPage }) {
             {home?.address && <p className="travel-place"><MapPin size={15}/> {home.address}</p>}
             <div className="travel-actions">
               {home && <a className="primary-btn travel-nav" href={mapsDirectionsUrl(home)} target="_blank" rel="noreferrer"><Navigation size={16}/> 導航回住宿</a>}
-              {home && <button className="outline-btn" onClick={() => showBig(bigTextOf(home))}><Type size={15}/> 給店員看</button>}
               <button className="outline-btn" onClick={() => setIndex(0)}><RotateCcw size={15}/> 重看</button>
             </div>
           </div>}

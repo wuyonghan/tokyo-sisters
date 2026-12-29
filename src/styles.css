@@ -1418,3 +1418,55 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 .burst-particle{display:none}
 .nav-item.active svg,.profile-btn:hover .profile-avatar,.profile-chip:hover .profile-avatar{animation:none}
 .avatar-choice.selected{animation:none;box-shadow:0 0 0 3px var(--pink-100)}
+
+/* ============================================================
+   精修五項（2026-12-30）：網址標籤/比例、愛心瘦身、對比
+   ============================================================ */
+/* 1. 長網址精簡標籤 */
+.inline-link-chip{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;margin:0 2px;border-radius:999px;background:var(--pink-50);border:1px solid var(--pink-200);color:var(--accent-deep);font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;vertical-align:middle}
+.inline-link-chip:hover{background:var(--pink-100)}
+/* 圖片比例 16/10 */
+.spot-hero,.guide-note-hero{aspect-ratio:16/10}
+/* Hero 微弱漸層遮罩＋毛玻璃層次 */
+.hero-cover-shade{background:linear-gradient(180deg,rgba(61,52,56,0) 40%,rgba(61,52,56,.14) 100%)}
+.hero-cover-copy{background:rgba(255,255,255,.78);backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(61,52,56,.10)}
+
+/* 3. 愛心區瘦身：左按鈕右人數/頭貼同一行，仍明顯好按 */
+.like-zone{padding:12px 16px;margin:12px 0}
+.like-main-row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.big-like-btn{min-height:52px;padding:8px 22px;font-size:16px;display:inline-flex;align-items:center;gap:8px}
+.big-like-btn .like-heart-icon{width:28px;height:28px}
+.like-summary{display:flex;align-items:center;gap:10px;text-align:right}
+.liker-avatars{display:inline-flex}
+.liker-avatars>span{margin-left:-8px;border:2px solid #fff;border-radius:50%;display:grid}
+.liker-avatars>span:first-child{margin-left:0}
+.add-itinerary-row{margin-top:16px;gap:12px}
+
+/* 4. 頂欄/標題間距不裁切；旅途下一站適中寬度置中 */
+.topbar{min-height:70px;height:auto;padding-top:8px;padding-bottom:8px}
+.page-heading{padding-top:8px}
+.travel-next{width:100%;max-width:384px;margin:16px auto 0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px}
+.travel-after{text-align:center}
+
+/* 5. 淺灰小字對比加深（#75636b on white ≈ 5.4:1，WCAG AA） */
+:root{--ink-soft:#75636b}
+.muted,.saved-body small,.stat-card small,.stat-card span,.timeline-card p,.timeline-card small,
+.item-address,.map-card-meta,.form-hint,.fine-print,.sidebar-bottom p,.crumb,.sync-status,
+.transaction small,.note-card small,.guide-note-body small,.travel-note,.travel-after{color:#75636b}
+
+/* 精修修正：圖片區寬度、給店員看彈窗、旅途上一步 */
+.spot-hero{width:100%;flex-shrink:0}
+.spot-hero-placeholder{position:absolute;inset:0}
+.bigtext-card{position:relative;background:#fff;color:#241d20}
+.bigtext-title{color:#241d20}
+.bigtext-address{color:#4a3f44}
+.bigtext-close{position:absolute;top:12px;right:12px;min-width:44px;min-height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);cursor:pointer}
+.bigtext-note{font-size:16px;color:#75636b;margin-top:8px}
+.bigtext-actions{display:flex;gap:12px;justify-content:center;margin-top:24px;flex-wrap:wrap}
+.bigtext-actions .primary-btn,.bigtext-actions .outline-btn{min-height:48px;padding:12px 24px}
+.travel-step-actions{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:16px}
+.travel-step-actions .travel-next{margin:0;flex:1;max-width:320px}
+.travel-prev{min-height:52px;padding:12px 20px;flex-shrink:0}
+.travel-prev:disabled{opacity:.4}
+.bigtext-card{padding:64px 24px 32px;max-height:92dvh;overflow-y:auto}
+.bigtext-phrase{font-size:clamp(20px,6vw,30px);line-height:1.5;overflow-wrap:anywhere}

@@ -318,3 +318,59 @@ export function expenseTotals(expenses, people, rate, resolveKey) {
     }, 0)
   }))
 }
+
+// 卡片文字裡的長網址 → 精簡標籤（依網域判斷）
+export function linkLabel(url) {
+  let host = ''
+  try { host = new URL(url).hostname.replace(/^www\./, '') } catch { return '連結 ↗' }
+  if (host.includes('instagram.com')) return 'IG 影片 ↗'
+  if (host.includes('threads.')) return 'Threads ↗'
+  if (host.includes('youtube.com') || host.includes('youtu.be')) return 'YouTube ↗'
+  if (host.includes('google.') && /maps/.test(url)) return '地圖 ↗'
+  if (host.includes('maps.app.goo.gl') || host.includes('goo.gl')) return '地圖 ↗'
+  if (host.includes('tabelog.com')) return 'Tabelog ↗'
+  if (host.includes('kkday.com')) return 'KKday ↗'
+  if (host.includes('klook.com')) return 'Klook ↗'
+  return '連結 ↗'
+}
+
+// 把文字切成 [{text} | {url,label}]，供 UI 把網址換成精簡標籤
+export function splitTextLinks(text) {
+  const parts = []
+  const re = /https?:\/\/[^\s）)】」』]+/g
+  let last = 0, m
+  const s = String(text || '')
+  while ((m = re.exec(s))) {
+    if (m.index > last) parts.push({ text: s.slice(last, m.index) })
+    parts.push({ url: m[0], label: linkLabel(m[0]) })
+    last = m.index + m[0].length
+  }
+  if (last < s.length) parts.push({ text: s.slice(last) })
+  return parts
+}
+
+// 「給店員看」只給實體店家地點：餐廳/甜點/購物/景點/體驗顯示；
+// 交通航班、集合、住宿出發/返回隱藏。無分類的行程項目看標題判斷。
+const BIG_TEXT_CATEGORIES = ['餐廳', '甜點', '購物', '景點', '體驗']
+export function canShowBigText(place) {
+  if (!place || place.isLodging) return false
+  if (place.category) return BIG_TEXT_CATEGORIES.includes(place.category)
+  const title = `${place.title || place.name || ''}`
+  if (/航空|航班|flight|集合|入住|退房|出發|回住宿|回飯店|機場|車站集合/i.test(title)) return false
+  if (/\b[A-Z]{2}\d{3,4}\b/.test(title)) return false
+  return Boolean(place.address || place.area)
+}
+
+// 新增行程時間順序檢查：新項目時間比當天最後一個有時間的項目早 → 回提醒文字
+export function timeOrderWarning(items, newTime) {
+  const toMin = t => {
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/)
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null
+  }
+  const next = toMin(newTime)
+  if (next === null) return ''
+  const timed = (items || []).filter(it => toMin(it.time) !== null)
+  const last = timed[timed.length - 1]
+  if (last && next < toMin(last.time)) return `時間 ${newTime} 比前一站「${last.title}」（${last.time}）早，確定要加入嗎？`
+  return ''
+}

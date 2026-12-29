@@ -13,7 +13,7 @@ import {
 import {
   itemCoord, parseCoordinates, mapsSearchUrl, mapsDirectionsUrl,
   legEstimate, formatKm, transitDirectionsUrl, nearestNeighborOrder, moveItem,
-  normalizeLodging, lodgingPlace, LODGING_ID
+  normalizeLodging, lodgingPlace, LODGING_ID, canShowBigText
 } from './lib/features'
 import { bigTextOf, todayLocal, LodgingSettings } from './extras'
 import { withDeletedSeedIds } from './lib/seed'
@@ -288,7 +288,6 @@ export function TripMap({ trip, update, dates, showBig }) {
         {home.address && <small className="item-address">{home.address}</small>}
         {home.note && <small className="map-card-meta">{home.note}</small>}
         <div className="item-actions" onClick={e => e.stopPropagation()}>
-          <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(home))}><Type size={12}/> 給店員看</button>
           <a className="mini-btn" href={mapsDirectionsUrl(home)} target="_blank" rel="noreferrer">導航回住宿 <ExternalLink size={11}/></a>
         </div>
       </div>
@@ -347,7 +346,7 @@ export function TripMap({ trip, update, dates, showBig }) {
                   <small className="map-card-meta">{[it.time, it.area].filter(Boolean).join(' · ')}</small>
                   {it.address && <small className="item-address">{it.address}</small>}
                   <div className="item-actions" onClick={e => e.stopPropagation()}>
-                    <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button>
+                    {canShowBigText(it) && <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button>}
                     <a className="mini-btn" href={mapsDirectionsUrl(it)} target="_blank" rel="noreferrer">導航 <ExternalLink size={11}/></a>
                   </div>
                 </div>
