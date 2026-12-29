@@ -16,6 +16,7 @@ const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap 
 import { normalizeRate, expenseCurrency, expenseTWD, formatJPY, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace } from './lib/features'
 import { findSpotImage, needsSpotImage, applyImageResult } from './lib/spot-images'
 import { detectMultiPlace, rowsToText, textToRows, splitLink } from './lib/split-places'
+import { withDeletedSeedIds } from './lib/seed'
 
 const allNav = [
   ['home','首頁',House],['itinerary','每日行程',CalendarDays],['travel','旅途模式',Navigation],['weather','富士山天氣',CloudSun],
@@ -646,7 +647,7 @@ function Itinerary({trip,update,dates,selectedDate,setSelectedDate,showBig}) {
   const lodgingRow=(kind)=>(<div className="timeline-item lodging-timeline-item" key={`lodging-${kind}`}><div className="timeline-dot lodging-dot"/><div className="timeline-time"><House size={13}/>{kind==='start'?'出發':'結束'}</div><div className="timeline-card lodging-timeline-card"><span className="item-thumb item-thumb-icon lodging-thumb"><House size={20}/></span><div className="timeline-card-body"><h4>{kind==='start'?`從${home.title}出發`:`回${home.title}`}</h4>{home.address&&<p className="item-address">{home.address}</p>}{home.note&&<small>{home.note}</small>}<div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(home))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(home)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航回住宿</a></div></div></div></div>)
   const theme=trip.dayThemes?.[selectedDate]
   function add(e){e.preventDefault();if(!form.title.trim())return;update({...trip,itinerary:{...trip.itinerary,[selectedDate]:[...items,{...form,id:uid()}]}});setForm({time:'上午',title:'',area:'',note:''})}
-  function remove(id){update({...trip,itinerary:{...trip.itinerary,[selectedDate]:items.filter(x=>x.id!==id)}})}
+  function remove(id){update(withDeletedSeedIds({...trip,itinerary:{...trip.itinerary,[selectedDate]:items.filter(x=>x.id!==id)}},id))}
   return <><PageHeading eyebrow="PLAN YOUR DAYS" title="每日行程" desc="一天一至兩個相近區域，留一點時間給意外的驚喜。"/>
     <div className="date-strip" style={{gridTemplateColumns:`repeat(${Math.min(dates.length,8)},1fr)`}}>{dates.map(d=><button key={d} onClick={()=>setSelectedDate(d)} className={selectedDate===d?'date-pill selected':'date-pill'}><small>{monthOf(d)}</small><b>{Number(d.slice(8,10))}</b><span>{weekdayOf(d)}</span></button>)}</div>
     <div className="itinerary-layout"><div className="panel itinerary-panel"><div className="panel-head"><div><div className="eyebrow">{selectedDate.replaceAll('-','.')}</div><h3>{theme?.theme||'Today’s little adventure'} {theme?.status&&<span className={`status-tag ${theme.status==='候選'?'candidate':'confirmed'}`}>{theme.status}</span>}</h3></div><span className="count-badge">{items.length} ITEMS</span></div>
@@ -792,7 +793,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
       setPreview(prev=>({...prev,status:'error',image:'',siteName:'',forUrl:'',message:err.message||'自動抓取失敗，請手動填標題和備註就好。'}))
     }
   }
-  function del(id){update({...trip,links:links.filter(x=>x.id!==id)})}
+  function del(id){update(withDeletedSeedIds({...trip,links:links.filter(x=>x.id!==id)},id))}
   function openSplit(link){
     const rows=detectMultiPlace(link)
     setSplitState({id:link.id,text:rows.length?rowsToText(rows):`${link.title||''}｜${link.address||''}\n`})
@@ -804,7 +805,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
     const rows=textToRows(splitState.text)
     if(!link||rows.length<2)return
     const cards=splitLink(link,rows,()=>uid())
-    updateRef.current({...current,links:(current.links||[]).flatMap(x=>x.id===link.id?cards:[x])})
+    updateRef.current(withDeletedSeedIds({...current,links:(current.links||[]).flatMap(x=>x.id===link.id?cards:[x])},link.id))
     setSplitState(null)
   }
   function applyManualImage(link){
@@ -999,7 +1000,7 @@ function Notes({trip,update}) {
   const memos=notes.filter(n=>!isGuideNote(n))
   const shown=filter==='攻略'?guides:filter==='備忘'?memos:notes
   function add(e){e.preventDefault();if(!text.trim())return;update({...trip,notes:[{id:uid(),text,created:new Date().toISOString()},...notes]});setText('')}
-  function del(id){update({...trip,notes:notes.filter(x=>x.id!==id)})}
+  function del(id){const target=notes.find(x=>x.id===id);update(withDeletedSeedIds({...trip,notes:notes.filter(x=>x.id!==id)},[id,target?.sourceLinkId]))}
   return <><PageHeading eyebrow="LITTLE REMINDERS" title="收藏備忘" desc="攻略型情報統整在這裡隨時查，購物清單、提醒和臨時想到的小事也放這裡。"/>
     <form className="panel note-form" onSubmit={add}><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="例如：記得帶護照、想買的藥妝、餐廳預約資訊..." required/><button className="primary-btn"><Plus size={16}/> 新增備忘</button></form>
     <div className="filter-chips">{[['全部',notes.length],['攻略',guides.length],['備忘',memos.length]].map(([c,count])=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}<span>{count}</span></button>)}</div>

@@ -142,31 +142,63 @@ const legacySamples = {
 export const MEMBERS = ['吳', '翁', '盧']
 const asArray = v => (Array.isArray(v) ? v : [])
 
+// ---------- 已刪除 seed 的 tombstone ----------
+// 使用者刪掉 seed 項目（備忘/情報/地點/行程/攻略原卡）時把 id 記進
+// payload.deletedSeedIds，mergeSeed 不再補回來，刪掉就是刪掉。
+export function isSeedId(id) {
+  return typeof id === 'string' && id.startsWith('seed-')
+}
+// 攻略卡 id 是 guide-<原情報 id>，刪攻略卡時要 tombstone 原情報 id，
+// 否則原情報會在收集箱復活。
+export function seedIdOf(id) {
+  if (isSeedId(id)) return id
+  if (typeof id === 'string' && id.startsWith('guide-seed-')) return id.slice('guide-'.length)
+  return null
+}
+export function normalizeDeletedSeedIds(ids) {
+  const out = []
+  for (const id of asArray(ids)) {
+    const seedId = seedIdOf(id)
+    if (seedId && !out.includes(seedId)) out.push(seedId)
+  }
+  return out
+}
+// 回傳加上 tombstone 的 trip（ids 可為單一 id 或陣列；非 seed id 忽略）
+export function withDeletedSeedIds(trip, ids) {
+  const list = Array.isArray(ids) ? ids : [ids]
+  const next = normalizeDeletedSeedIds([...(trip?.deletedSeedIds || []), ...list])
+  return { ...trip, deletedSeedIds: next }
+}
+
 // 把缺少的 seed 項目以 id 補進既有 payload，不刪除使用者資料。
 // - 舊範例 sample 與舊版預塞的候選行程（未修改者）移除
 // - links 補齊缺欄位（area/address/suggestedDate 等），likes 保留使用者已按的
-// 注意：使用者若刪掉某個 seed 情報/地點/備忘，下次載入會被補回來（已知限制，見 README）。
+// - deletedSeedIds 裡的 seed 不補回、若還在 payload 也移除（刪掉不復活）
 export function mergeSeed(payload, members = MEMBERS) {
   const base = payload && typeof payload === 'object' ? payload : {}
   const merged = { ...initial, ...base }
+  const deletedSeedIds = normalizeDeletedSeedIds(base.deletedSeedIds)
+  const deleted = new Set(deletedSeedIds)
+  merged.deletedSeedIds = deletedSeedIds
 
   const itinerary = {}
   const dates = new Set([...Object.keys(initial.itinerary), ...Object.keys(base.itinerary || {})])
   for (const date of dates) {
     const existing = asArray(base.itinerary?.[date]).filter(item => {
       if (!item) return false
+      if (deleted.has(item.id)) return false
       if (legacySamples[item.id] && item.title === legacySamples[item.id]) return false
       if (legacyCandidateSeed[item.id] && item.title === legacyCandidateSeed[item.id]) return false
       return true
     })
     const existingIds = new Set(existing.map(item => item?.id))
-    const missingSeed = asArray(initial.itinerary[date]).filter(item => !existingIds.has(item.id))
+    const missingSeed = asArray(initial.itinerary[date]).filter(item => !existingIds.has(item.id) && !deleted.has(item.id))
     itinerary[date] = [...missingSeed, ...existing]
   }
   merged.itinerary = itinerary
 
   const seedLinksById = new Map(initial.links.map(link => [link.id, link]))
-  const existingLinks = asArray(base.links).map(link => {
+  const existingLinks = asArray(base.links).filter(link => !deleted.has(link?.id)).map(link => {
     if (!link || typeof link !== 'object') return link
     const seed = seedLinksById.get(link.id)
     const filled = { ...link }
@@ -175,18 +207,18 @@ export function mergeSeed(payload, members = MEMBERS) {
         if (filled[field] === undefined || filled[field] === '') filled[field] = seed[field]
       }
     }
-    if (filled.image !== undefined && !/^https?:\/\//i.test(String(filled.image))) delete filled.image
+    if (filled.image !== undefined && !/^https?:\/\//i.test(String(filled.image)) && !/^data:image\/(png|jpeg|webp);base64,/i.test(String(filled.image))) delete filled.image
     if (filled.siteName !== undefined && typeof filled.siteName !== 'string') delete filled.siteName
     filled.likes = asArray(link.likes).filter(name => members.includes(name))
     return filled
   })
   const existingLinkIds = new Set(existingLinks.map(item => item?.id))
-  merged.links = [...initial.links.filter(item => !existingLinkIds.has(item.id)), ...existingLinks]
+  merged.links = [...initial.links.filter(item => !existingLinkIds.has(item.id) && !deleted.has(item.id)), ...existingLinks]
 
   for (const key of ['places', 'notes']) {
-    const existing = asArray(base[key])
+    const existing = asArray(base[key]).filter(item => !deleted.has(item?.id))
     const existingIds = new Set(existing.map(item => item?.id))
-    merged[key] = [...asArray(initial[key]).filter(item => !existingIds.has(item.id)), ...existing]
+    merged[key] = [...asArray(initial[key]).filter(item => !existingIds.has(item.id) && !deleted.has(item.id)), ...existing]
   }
 
   merged.expenses = asArray(base.expenses)

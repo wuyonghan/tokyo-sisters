@@ -4,7 +4,7 @@
 //          itinerary, links, places, expenses, notes, dayThemes, flightInfo? }
 // 舊 v1 payload（{ itinerary, links, places, expenses, notes }）自動遷移為
 // 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
-import { mergeSeed, MEMBERS } from './seed.js'
+import { mergeSeed, MEMBERS, normalizeDeletedSeedIds } from './seed.js'
 import { normalizeLodging } from './features.js'
 import { normalizeMemberUsers } from './inbox.js'
 import { normalizeMemberIds } from './members.js'
@@ -94,7 +94,8 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     packing: null,
     exchangeRate: 0.21,
     lodging: null,
-    memberUsers: {}
+    memberUsers: {},
+    deletedSeedIds: []
   }
 }
 
@@ -123,7 +124,7 @@ export function normalizeTrip(trip) {
     links: asArray(trip.links).map(link => {
       if (!isObj(link)) return link
       const clean = { ...link }
-      if (clean.image !== undefined && !/^https?:\/\//i.test(String(clean.image))) delete clean.image
+      if (clean.image !== undefined && !/^https?:\/\//i.test(String(clean.image)) && !/^data:image\/(png|jpeg|webp);base64,/i.test(String(clean.image))) delete clean.image
       if (clean.siteName !== undefined && typeof clean.siteName !== 'string') delete clean.siteName
       return clean
     }),
@@ -144,7 +145,9 @@ export function normalizeTrip(trip) {
     // 等管理員在「成員權限」設定誰是誰後，每個人只能按自己的喜歡）
     memberUsers: normalizeMemberUsers(trip.memberUsers, base.members),
     // 正式成員 userId 清單（舊資料沒有 → []，顯示時以 access＋管理員補齊）
-    memberIds: normalizeMemberIds(trip.memberIds)
+    memberIds: normalizeMemberIds(trip.memberIds),
+    // 已刪除 seed 項目的 tombstone（刪掉不復活）
+    deletedSeedIds: normalizeDeletedSeedIds(trip.deletedSeedIds)
   }
 }
 
@@ -196,7 +199,7 @@ export function migrateToV2(payload) {
     const mergedTrips = trips.map(trip => {
       if (trip.id !== TOKYO_TRIP_ID) return trip
       const content = mergeSeed(
-        { itinerary: trip.itinerary, links: trip.links, places: trip.places, expenses: trip.expenses, notes: trip.notes },
+        { itinerary: trip.itinerary, links: trip.links, places: trip.places, expenses: trip.expenses, notes: trip.notes, deletedSeedIds: trip.deletedSeedIds },
         trip.members
       )
       return normalizeTrip({

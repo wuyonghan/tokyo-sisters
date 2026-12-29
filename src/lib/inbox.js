@@ -2,7 +2,7 @@
 // 情報先放在收集箱當候選；該行程的全部成員都按喜歡後，
 // 按「加入行程」自動排入每日行程。
 // 成員與日期皆可傳入（多行程通用）；未傳時預設東京行三人與 2027/1/19–1/26。
-import { MEMBERS } from './seed.js'
+import { MEMBERS, withDeletedSeedIds } from './seed.js'
 import { canAddByMembers } from './members.js'
 
 export { MEMBERS }
@@ -234,9 +234,10 @@ export function moveGuidesToNotes(trip, ids, nowIso) {
     .filter(x => !existing.has(x.id) && !existing.has(`${x.url || ''}|${x.title || ''}`))
     .map(x => guideNoteFromLink(x, `guide-${x.id}`, created))
   const movingIds = new Set(moving.map(x => x.id))
-  return {
+  // 原情報若是 seed，記 tombstone，避免下次載入 mergeSeed 把它補回收集箱
+  return withDeletedSeedIds({
     ...trip,
     links: links.filter(x => !movingIds.has(x.id)),
     notes: [...newNotes, ...notes]
-  }
+  }, [...movingIds])
 }

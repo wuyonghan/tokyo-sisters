@@ -8,7 +8,7 @@ import 'leaflet/dist/leaflet.css'
 import {
   LocateFixed, ExternalLink, Type, MapPin, Sparkles, GripVertical,
   ChevronUp, ChevronDown, Footprints, TrainFront, Route, Landmark,
-  UtensilsCrossed, CakeSlice, ShoppingBag, Ticket, House
+  UtensilsCrossed, CakeSlice, ShoppingBag, Ticket, House, Trash2
 } from 'lucide-react'
 import {
   itemCoord, parseCoordinates, mapsSearchUrl, mapsDirectionsUrl,
@@ -16,6 +16,7 @@ import {
   normalizeLodging, lodgingPlace, LODGING_ID
 } from './lib/features'
 import { bigTextOf, todayLocal, LodgingSettings } from './extras'
+import { withDeletedSeedIds } from './lib/seed'
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const weekdayOf = d => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]
@@ -384,6 +385,7 @@ export function TripMap({ trip, update, dates, showBig }) {
         <div className="place-body"><b>{place.name || place.title}</b>{place.address && <small className="item-address">{place.address}</small>}</div>
         <button className="icon-button" title="給店員看" aria-label="給店員看大字" onClick={() => showBig(bigTextOf(place))}><Type size={15}/></button>
         <a className="maps-link" href={mapsSearchUrl(place)} target="_blank" rel="noreferrer">Google Maps <ExternalLink size={11}/></a>
+        <button className="icon-button" title="刪除這個候選地點" aria-label="刪除候選地點" onClick={() => update(withDeletedSeedIds({ ...trip, places: (trip.places || []).filter(x => x.id !== place.id) }, place.id))}><Trash2 size={15}/></button>
       </div>)}</div></div>)}
     {!totalPlaces && <div className="empty-state panel">這個行程還沒有候選地點，先去情報收集箱收藏吧。</div>}
     <p className="fine-print"><Sparkles size={12}/> 地圖圖磚來自 OpenStreetMap，座標查詢使用 Nominatim，步行路線使用 OSRM；查不到的地址可以手動貼 Google Maps 連結補上。</p>
