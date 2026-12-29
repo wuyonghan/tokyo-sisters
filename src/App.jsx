@@ -3,12 +3,12 @@ import {
   CalendarDays, CloudSun, MapPinned, Link2, Wallet, Heart, House,
   Menu, Plus, Trash2, ExternalLink, LogIn, LogOut, Sparkles, Plane,
   MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera, ShieldCheck, Lock, UserPlus, Copy,
-  Luggage, Navigation, Type, ImagePlus, UtensilsCrossed, ShoppingBag, CakeSlice, Ticket, TrainFront, Landmark, ChevronLeft
+  Luggage, Navigation, Type, ImagePlus, UtensilsCrossed, ShoppingBag, CakeSlice, Ticket, TrainFront, Landmark, ChevronLeft, BookOpen, BookmarkPlus
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { LAMB_IMAGE } from './lib/lamb-image'
 import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
-import { defaultDateForLink, defaultTimeForCategory, findAddedDate, addLinkToItinerary } from './lib/inbox'
+import { defaultDateForLink, defaultTimeForCategory, findAddedDate, addLinkToItinerary, isGuideLink, guideNoteFromLink, isGuideNote, moveGuidesToNotes } from './lib/inbox'
 import { displayName, effectiveMemberIds, approveMember, removeMember, likedByIds, legacyLikeNames, toggleLikedBy, likeProgress, resolvePersonKey, expensePeople } from './lib/members'
 import { TOKYO_TRIP_ID, tripDates, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
@@ -21,8 +21,8 @@ const allNav = [
   ['home','首頁',House],['itinerary','每日行程',CalendarDays],['travel','旅途模式',Navigation],['weather','富士山天氣',CloudSun],
   ['inbox','情報收集箱',Link2],['map','景點地圖',MapPinned],['expenses','旅費記帳',Wallet],['packing','行李清單',Luggage],['notes','收藏備忘',Heart]
 ]
-const CATEGORY_ICONS = { '景點': Landmark, '餐廳': UtensilsCrossed, '甜點': CakeSlice, '購物': ShoppingBag, '體驗': Ticket, '交通': TrainFront, '其他': Sparkles }
-const linkCategories = ['景點', '餐廳', '甜點', '購物', '體驗', '交通', '其他']
+const CATEGORY_ICONS = { '景點': Landmark, '餐廳': UtensilsCrossed, '甜點': CakeSlice, '購物': ShoppingBag, '體驗': Ticket, '交通': TrainFront, '攻略': BookOpen, '其他': Sparkles }
+const linkCategories = ['景點', '餐廳', '甜點', '購物', '體驗', '交通', '攻略', '其他']
 const money = n => `¥${Number(n || 0).toLocaleString('ja-JP')}`
 const uid = () => crypto.randomUUID?.() || String(Date.now() + Math.random())
 const WEEKDAYS = ['日','一','二','三','四','五','六']
@@ -372,7 +372,7 @@ export default function App() {
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText}/>}
         {page==='travel'&&<TravelMode trip={trip} dates={dates} showBig={setBigText} setPage={setPage}/>}
         {page==='weather'&&isTokyo&&<Weather/>}
-        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || (hasSupabase ? null : 'local-me')} memberIds={memberIds} profiles={memberProfiles}/>}
+        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || (hasSupabase ? null : 'local-me')} memberIds={memberIds} profiles={memberProfiles} notify={setToast}/>}
         {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/></Suspense>}
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles} userId={user?.id || (hasSupabase ? null : 'local-me')}/>}
         {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip}/>}
@@ -674,7 +674,7 @@ function Weather() {
   </>;
 }
 
-function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
+function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify}) {
   // 舊 memberUsers 只用來把舊 likes 名字轉成帳號；新制成員看 memberIds
   const memberUsers=trip.memberUsers||{}
   const isMember=Boolean(userId)&&memberIds.includes(userId)
@@ -732,8 +732,25 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
   function add(e){
     e.preventDefault();if(!url.trim())return
     const fetched=preview.forUrl===url.trim()?preview:{image:'',siteName:''}
-    update({...trip,links:[{id:uid(),url:url.trim(),title:title.trim(),area:area.trim(),note,category,likedBy:[],by:by||myName,created:new Date().toISOString(),...(fetched.image?{image:fetched.image}:{}),...(fetched.siteName?{siteName:fetched.siteName}:{})},...links]})
+    const item={id:uid(),url:url.trim(),title:title.trim(),area:area.trim(),note,category,likedBy:[],by:by||myName,created:new Date().toISOString(),...(fetched.image?{image:fetched.image}:{}),...(fetched.siteName?{siteName:fetched.siteName}:{})}
+    if(category==='攻略'){
+      // 攻略不用投票，直接統整進收藏備忘
+      const current=tripRef.current
+      updateRef.current({...current,notes:[guideNoteFromLink(item,`guide-${item.id}`,item.created),...(current.notes||[])]})
+      notify?.('已收進收藏備忘 ♡')
+    }else{
+      update({...trip,links:[item,...links]})
+    }
     resetForm()
+  }
+  const guideLinks=links.filter(isGuideLink)
+  function moveGuides(ids){
+    if(!isMember)return
+    const current=tripRef.current
+    const count=(current.links||[]).filter(x=>ids?ids.includes(x.id):isGuideLink(x)).length
+    if(!count)return
+    updateRef.current(moveGuidesToNotes(current,ids))
+    notify?.(count===1?'已把這則攻略收進收藏備忘 ♡':`已把 ${count} 則攻略收進收藏備忘 ♡`)
   }
   function onUrlChange(value){
     setUrl(value)
@@ -824,10 +841,15 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
         :memberIds.length<=1
           ?<div className="like-lock-note panel"><Heart size={16}/><span>目前只有你一位成員。邀請朋友登入、在「成員權限」同意她們加入後，愛心會變成大家都喜歡才算通過喔。</span></div>
           :null}
+    {isMember&&guideLinks.length>0&&<div className="guide-banner panel">
+      <BookOpen size={20}/>
+      <span>有 {guideLinks.length} 則攻略型情報（攻略／教學／地圖這類參考資料），不用投票，要直接收進收藏備忘嗎？</span>
+      <button type="button" className="primary-btn" onClick={()=>moveGuides(null)}><BookmarkPlus size={15}/> 全部移過去</button>
+    </div>}
     <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>分享一個旅行情報</h3>
       <div className="form-row url-row"><input type="url" required value={url} onChange={e=>onUrlChange(e.target.value)} onPaste={onUrlPaste} placeholder="貼上網址 https://..."/><button type="button" className="outline-btn fetch-btn" onClick={fetchPreview} disabled={!url.trim()||preview.status==='loading'}><Sparkles size={14}/> {preview.status==='loading'?'抓取中…':'自動抓取'}</button><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類">{linkCategories.map(x=><option key={x}>{x}</option>)}</select></div>
       {preview.status!=='idle'&&<div className={`preview-status ${preview.status}`} role="status">{preview.image&&preview.forUrl===url.trim()&&<img className="preview-thumb" src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>}<p>{preview.message}</p></div>}
-      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填，可自動抓取）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="補充你看到的重點、想去的原因或貼文內容..."/><div className="form-foot"><small>貼上連結後按「自動抓取」，會試著帶入公開網頁的標題、說明和縮圖。Instagram／Threads 可能因登入限制抓不到，那就手動填，連結一樣收得進來。</small><button className="primary-btn"><Plus size={16}/> 收進情報箱</button></div></form>
+      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填，可自動抓取）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="補充你看到的重點、想去的原因或貼文內容..."/><div className="form-foot"><small>貼上連結後按「自動抓取」，會試著帶入公開網頁的標題、說明和縮圖。Instagram／Threads 可能因登入限制抓不到，那就手動填，連結一樣收得進來。</small><button className="primary-btn"><Plus size={16}/> {category==='攻略'?'收進收藏備忘':'收進情報箱'}</button></div></form>
     <div className="section-title"><div><div className="eyebrow">SAVED LINKS</div><h2>大家分享的情報</h2></div><span className="muted">{shown.length} / {links.length} LINKS</span></div>
     <div className="filter-chips">{['全部',...linkCategories].map(c=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}{c!=='全部'&&<span>{links.filter(x=>x.category===c).length}</span>}</button>)}</div>
     <div className="saved-list">{shown.map(x=>{
@@ -876,6 +898,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={}}) {
           </div>}
         </div>
         <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a>
+          {isMember&&isGuideLink(x)&&<button type="button" className="mini-btn guide-move-btn" onClick={()=>moveGuides([x.id])}><BookmarkPlus size={12}/> 移到收藏備忘</button>}
           {isMember&&<><button type="button" className="mini-btn" onClick={()=>{setImageEditId(imageEditId===x.id?null:x.id);setImageUrlDraft('')}}><ImagePlus size={12}/> 換圖片</button>
           <button type="button" className="mini-btn" disabled={fetchingImages[x.id]} onClick={()=>{setBrokenImages(prev=>({...prev,[x.id]:false}));patchLink(x.id,{image:'',imageSource:'',imageTried:false});fetchImageFor({...x,image:'',imageTried:false},true)}}><RefreshCw size={12}/> {fetchingImages[x.id]?'抓圖中…':'重新抓圖'}</button>
           {multi.length<2&&<button type="button" className="mini-btn" onClick={()=>openSplit(x)}><Copy size={12}/> 拆分</button>}</>}
@@ -969,10 +992,31 @@ function Expenses({trip,update,memberIds=[],profiles={},userId}) {
 }
 function Notes({trip,update}) {
   const [text,setText]=useState('')
+  const [filter,setFilter]=useState('全部')
+  const [brokenImages,setBrokenImages]=useState({})
   const notes=trip.notes||[]
+  const guides=notes.filter(isGuideNote)
+  const memos=notes.filter(n=>!isGuideNote(n))
+  const shown=filter==='攻略'?guides:filter==='備忘'?memos:notes
   function add(e){e.preventDefault();if(!text.trim())return;update({...trip,notes:[{id:uid(),text,created:new Date().toISOString()},...notes]});setText('')}
-  return <><PageHeading eyebrow="LITTLE REMINDERS" title="收藏備忘" desc="把購物清單、提醒和臨時想到的小事放在這裡。"/>
+  function del(id){update({...trip,notes:notes.filter(x=>x.id!==id)})}
+  return <><PageHeading eyebrow="LITTLE REMINDERS" title="收藏備忘" desc="攻略型情報統整在這裡隨時查，購物清單、提醒和臨時想到的小事也放這裡。"/>
     <form className="panel note-form" onSubmit={add}><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="例如：記得帶護照、想買的藥妝、餐廳預約資訊..." required/><button className="primary-btn"><Plus size={16}/> 新增備忘</button></form>
-    <div className="notes-grid">{notes.map(n=><div className="note-card" key={n.id}><span>♡</span><p>{n.text}</p><small>{n.created?new Date(n.created).toLocaleDateString('zh-TW'):''}</small><button className="icon-button" onClick={()=>update({...trip,notes:notes.filter(x=>x.id!==n.id)})}><Trash2 size={14}/></button></div>)}{!notes.length&&<div className="empty-state panel">還沒有備忘，先把想到的事情記下來吧。</div>}</div>
+    <div className="filter-chips">{[['全部',notes.length],['攻略',guides.length],['備忘',memos.length]].map(([c,count])=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}<span>{count}</span></button>)}</div>
+    <div className="notes-grid">{shown.map(n=>isGuideNote(n)
+      ?<div className="note-card guide-note-card" key={n.id}>
+        {n.image&&!brokenImages[n.id]
+          ?<a className="guide-note-hero" href={n.url} target="_blank" rel="noreferrer"><img src={n.image} alt={n.title||'攻略圖片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setBrokenImages(prev=>({...prev,[n.id]:true}))}/><span className="tag guide-tag">攻略</span>{n.imageSource&&<span className="spot-image-source">圖片：{n.imageSource}</span>}</a>
+          :<a className="guide-note-hero guide-note-placeholder" href={n.url} target="_blank" rel="noreferrer"><BookOpen size={44}/><span className="tag guide-tag">攻略</span></a>}
+        <div className="guide-note-body">
+          <a className="guide-note-title" href={n.url} target="_blank" rel="noreferrer">{n.title||n.url}<ExternalLink size={13}/></a>
+          {n.note&&<p>{n.note}</p>}
+          <small>{n.by?`${n.by} 分享 · `:''}{n.created?new Date(n.created).toLocaleDateString('zh-TW'):''}</small>
+        </div>
+        <button className="icon-button guide-note-delete" onClick={()=>del(n.id)} aria-label="刪除攻略"><Trash2 size={14}/></button>
+      </div>
+      :<div className="note-card" key={n.id}><span>♡</span><p>{n.text}</p><small>{n.created?new Date(n.created).toLocaleDateString('zh-TW'):''}</small><button className="icon-button" onClick={()=>del(n.id)} aria-label="刪除備忘"><Trash2 size={14}/></button></div>)}
+      {!shown.length&&<div className="empty-state panel">{filter==='攻略'?'還沒有攻略。收集箱裡的攻略型情報移過來後會放在這裡。':filter==='備忘'?'還沒有備忘，先把想到的事情記下來吧。':'還沒有收藏，攻略和備忘都會放在這裡。'}</div>}
+    </div>
   </>;
 }

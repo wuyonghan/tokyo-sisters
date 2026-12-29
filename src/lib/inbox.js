@@ -183,3 +183,60 @@ export function claimMember(memberUsers, member, userId) {
   if (Object.values(current).includes(userId)) return null
   return { ...current, [member]: userId }
 }
+
+// ---------- 攻略型情報：直接統整進收藏備忘，不用投票 ----------
+// 判定：分類「攻略」/「交通」直接算攻略；
+// 強關鍵字出現在標題或備註也算；「地圖」「指南」只看標題，避免備註隨口提到就誤判餐廳/景點。
+const GUIDE_STRONG_KEYWORDS = ['攻略', '教學', '兌換', '拍攝法', '氛圍參考', '蒙太奇']
+const GUIDE_TITLE_KEYWORDS = ['地圖', '指南']
+
+export function isGuideLink(link) {
+  if (!link) return false
+  if (link.category === '攻略' || link.category === '交通') return true
+  const title = String(link.title || '')
+  const text = `${title} ${link.note || ''}`
+  if (GUIDE_STRONG_KEYWORDS.some(k => text.includes(k))) return true
+  if (GUIDE_TITLE_KEYWORDS.some(k => title.includes(k))) return true
+  return false
+}
+
+// 情報 -> 收藏備忘攻略卡（保留標題/連結/圖片/備註/分享者）
+export function guideNoteFromLink(link, id, created) {
+  return {
+    id: id || `guide-${link.id}`,
+    title: link.title || link.url || '攻略',
+    url: link.url || '',
+    ...(link.image ? { image: link.image } : {}),
+    ...(link.imageSource ? { imageSource: link.imageSource } : {}),
+    category: '攻略',
+    note: link.note || '',
+    by: link.by || '',
+    created: created || link.created || new Date().toISOString(),
+    sourceLinkId: link.id
+  }
+}
+
+export function isGuideNote(note) {
+  return Boolean(note) && (note.category === '攻略' || Boolean(note.url))
+}
+
+// 把指定情報（預設全部攻略型）移到收藏備忘：notes 新增攻略卡、links 移除。
+// 已在備忘裡（同 sourceLinkId 或同 url+title）不重複新增，但仍從收集箱移除。
+export function moveGuidesToNotes(trip, ids, nowIso) {
+  const links = Array.isArray(trip?.links) ? trip.links : []
+  const notes = Array.isArray(trip?.notes) ? trip.notes : []
+  const wanted = ids ? new Set(ids) : null
+  const moving = links.filter(x => (wanted ? wanted.has(x.id) : isGuideLink(x)))
+  if (!moving.length) return trip
+  const existing = new Set(notes.map(n => n.sourceLinkId || `${n.url || ''}|${n.title || ''}`))
+  const created = nowIso || new Date().toISOString()
+  const newNotes = moving
+    .filter(x => !existing.has(x.id) && !existing.has(`${x.url || ''}|${x.title || ''}`))
+    .map(x => guideNoteFromLink(x, `guide-${x.id}`, created))
+  const movingIds = new Set(moving.map(x => x.id))
+  return {
+    ...trip,
+    links: links.filter(x => !movingIds.has(x.id)),
+    notes: [...newNotes, ...notes]
+  }
+}
