@@ -5,8 +5,10 @@ import {
   Type, Luggage, House, Pencil, LocateFixed, X, TriangleAlert, Users
 } from 'lucide-react'
 import {
-  normalizePacking, packingListProgress, PACKING_CATEGORIES,
+  normalizePacking, packingListProgress, PACKING_UNCATEGORIZED,
   personalPacking, withPersonalPacking, togglePackingItem,
+  packingCategoriesOf, renamePackingCategory, addPackingCategory,
+  deletePackingCategory, updatePackingItem,
   setPackingAssignee, packingItemDone, packingDoneBy, flightWarning,
   initialNextIndex, mapsDirectionsUrl,
   normalizeLodging, lodgingPlace, suggestLodgingName, parseCoordinates, itemCoord, isValidCoord, canShowBigText
@@ -239,24 +241,72 @@ function AvatarMini({ profile, label }) {
     : <i>{avatar || '♡'}</i>
 }
 
-function PackingSection({ list, save, userId, profiles, people = [], shared = false, emptyText }) {
+function PackingSection({ list, categories, save, userId, profiles, people = [], shared = false, emptyText }) {
   const memberIds = people.map(p => p.id)
   const { done, total, percent } = packingListProgress(list, memberIds)
+  const cats = categories.length ? categories : [PACKING_UNCATEGORIZED]
   const [label, setLabel] = useState('')
-  const [category, setCategory] = useState(PACKING_CATEGORIES[0])
+  const [category, setCategory] = useState(cats[0])
   const [assignee, setAssignee] = useState('')
+  const [editingId, setEditingId] = useState(null)
+  const [editLabel, setEditLabel] = useState('')
+  const [editCategory, setEditCategory] = useState(cats[0])
+  const [editingCat, setEditingCat] = useState(null)
+  const [catDraft, setCatDraft] = useState('')
+  const [addingCat, setAddingCat] = useState(false)
+  const [newCat, setNewCat] = useState('')
   const warn = flightWarning(label)
+  const editWarn = flightWarning(editLabel)
+  const saveList = next => save(next, categories)
+  useEffect(() => { if (!cats.includes(category)) setCategory(cats[0]) }, [cats.join('|')]) // eslint-disable-line
   function add(e) {
     e.preventDefault()
     const name = label.trim()
     if (!name) return
     const w = flightWarning(name)
     if (w && !window.confirm(`⚠️ ${name}：${w.text}\n還是要加入嗎？`)) return
-    save([...list, {
+    saveList([...list, {
       id: uid(), label: name, category, done: false,
       assignee: shared && assignee ? assignee : null
     }])
     setLabel('')
+  }
+  function startEdit(item) {
+    setEditingId(item.id); setEditLabel(item.label); setEditCategory(item.category)
+  }
+  function commitEdit() {
+    const name = editLabel.trim()
+    if (!name || !editingId) return
+    saveList(updatePackingItem(list, editingId, { label: name, category: editCategory }))
+    setEditingId(null)
+  }
+  function removeItem(item) {
+    if (!window.confirm(`刪除「${item.label}」？`)) return
+    if (editingId === item.id) setEditingId(null)
+    saveList(list.filter(x => x.id !== item.id))
+  }
+  function commitRenameCat(oldName) {
+    const name = catDraft.trim()
+    setEditingCat(null)
+    if (!name || name === oldName) return
+    const next = renamePackingCategory(list, categories, oldName, name)
+    save(next.list, next.categories)
+  }
+  function removeCat(cat, count) {
+    const fallback = cat === PACKING_UNCATEGORIZED ? '其他' : PACKING_UNCATEGORIZED
+    const msg = count
+      ? `刪除分類「${cat}」？\n裡面 ${count} 項會移到「${fallback}」，不會被刪掉。`
+      : `刪除分類「${cat}」？`
+    if (!window.confirm(msg)) return
+    const next = deletePackingCategory(list, categories, cat)
+    save(next.list, next.categories)
+  }
+  function commitAddCat(e) {
+    e.preventDefault()
+    const name = newCat.trim()
+    if (!name) return
+    save(list, addPackingCategory(categories, name))
+    setCategory(name); setNewCat(''); setAddingCat(false)
   }
   const personOf = id => people.find(p => p.id === id)
   return <>
@@ -268,7 +318,7 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
     <form className="panel packing-add" onSubmit={add}>
       <input value={label} onChange={e => setLabel(e.target.value)} placeholder="新增物品…" aria-label="物品名稱"/>
       <select value={category} onChange={e => setCategory(e.target.value)} aria-label="分類">
-        {PACKING_CATEGORIES.map(c => <option key={c}>{c}</option>)}
+        {cats.map(c => <option key={c}>{c}</option>)}
       </select>
       {shared && <select value={assignee} onChange={e => setAssignee(e.target.value)} aria-label="誰要帶">
         <option value="">未指定</option>
@@ -278,11 +328,27 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
       <button className="primary-btn" disabled={!label.trim()}><Plus size={15}/> 加入</button>
       {warn && <p className="packing-warn-hint"><TriangleAlert size={14}/> {warn.text}</p>}
     </form>
-    {PACKING_CATEGORIES.map(cat => {
+    {cats.map(cat => {
       const items = list.filter(x => x.category === cat)
-      if (!items.length) return null
       return <div className="panel packing-group" key={cat}>
-        <h3>{cat}<span>{items.filter(x => packingItemDone(x, memberIds)).length}/{items.length}</span></h3>
+        <div className="packing-group-head">
+          {editingCat === cat
+            ? <input className="packing-cat-input" value={catDraft} autoFocus aria-label="分類名稱"
+                onChange={e => setCatDraft(e.target.value)}
+                onBlur={() => commitRenameCat(cat)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  if (e.key === 'Escape') { setCatDraft(cat); e.currentTarget.blur() }
+                }}/>
+            : <h3>{cat}<span>{items.filter(x => packingItemDone(x, memberIds)).length}/{items.length}</span></h3>}
+          <span className="packing-group-actions">
+            <button type="button" className="packing-icon-btn" aria-label={`改分類名：${cat}`} title="改分類名"
+              onClick={() => { setEditingCat(cat); setCatDraft(cat) }}><Pencil size={15}/></button>
+            <button type="button" className="packing-icon-btn" aria-label={`刪除分類：${cat}`} title="刪除分類"
+              onClick={() => removeCat(cat, items.length)}><Trash2 size={15}/></button>
+          </span>
+        </div>
+        {!items.length && <p className="packing-group-empty">這類還沒有東西。</p>}
         {items.map(item => {
           const isDone = packingItemDone(item, memberIds)
           const by = packingDoneBy(item)
@@ -291,15 +357,31 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
           const mineToCheck = !shared || !item.assignee || item.assignee === 'all' || item.assignee === userId
           const checkedByMe = item.assignee === 'all' ? by.includes(userId) : isDone
           const byPerson = shared && !item.assignee && by[0] ? personOf(by[0]) : null
+          if (editingId === item.id) return <form className="packing-row packing-edit" key={item.id}
+            onSubmit={e => { e.preventDefault(); commitEdit() }}
+            onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) commitEdit() }}>
+            <input className="packing-edit-input" value={editLabel} autoFocus aria-label="物品名稱"
+              onChange={e => setEditLabel(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') setEditingId(null) }}/>
+            <select value={editCategory} aria-label="移到分類" onChange={e => setEditCategory(e.target.value)}>
+              {cats.map(c => <option key={c}>{c}</option>)}
+            </select>
+            <button type="submit" className="primary-btn packing-edit-save" disabled={!editLabel.trim()}>儲存</button>
+            <button type="button" className="packing-icon-btn" aria-label="取消編輯" title="取消"
+              onClick={() => setEditingId(null)}><X size={16}/></button>
+            {editWarn && <p className="packing-warn-hint"><TriangleAlert size={14}/> {editWarn.text}</p>}
+          </form>
           return <div className={`packing-row ${isDone ? 'done' : ''}`} key={item.id}>
             <button type="button" className="packing-check" aria-pressed={checkedByMe}
               disabled={!mineToCheck}
               aria-label={mineToCheck ? (checkedByMe ? '取消勾選' : '勾選完成') : `等${assigned?.label || '負責人'}帶`}
               title={mineToCheck ? '' : `指定給${assigned?.label || '負責人'}帶，由本人勾`}
-              onClick={() => save(togglePackingItem(list, item.id, userId, memberIds))}>
+              onClick={() => saveList(togglePackingItem(list, item.id, userId, memberIds))}>
               {checkedByMe && <Check size={15}/>}
             </button>
-            <span className="packing-label">{item.label}
+            <span className="packing-label">
+              <button type="button" className="packing-label-text" title="點一下編輯"
+                onClick={() => startEdit(item)}>{item.label}</button>
               {w && <small className="packing-warn"><TriangleAlert size={12}/> {w.text}</small>}
               {shared && item.assignee === 'all' && <span className="packing-all-chips">
                 {people.map(p => {
@@ -308,7 +390,7 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
                   return <button type="button" key={p.id} disabled={!canTap}
                     className={`packing-chip ${has ? 'has' : ''}`}
                     title={has ? `${p.label}帶了` : `等${p.label}帶`}
-                    onClick={() => save(togglePackingItem(list, item.id, p.id, memberIds))}>
+                    onClick={() => saveList(togglePackingItem(list, item.id, p.id, memberIds))}>
                     <AvatarMini profile={p.profile} label={p.label}/>{p.label}{has && <Check size={12}/>}
                   </button>
                 })}
@@ -320,7 +402,7 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
                 ? <Users size={16} aria-hidden="true"/>
                 : assigned && <AvatarMini profile={assigned.profile} label={assigned.label}/>}
               <select value={item.assignee || ''} aria-label="指定誰要帶"
-                onChange={e => save(setPackingAssignee(list, item.id, e.target.value || null))}>
+                onChange={e => saveList(setPackingAssignee(list, item.id, e.target.value || null))}>
                 <option value="">未指定</option>
                 <option value="all">大家都要帶</option>
                 {people.map(p => <option key={p.id} value={p.id}>{p.label}帶</option>)}
@@ -331,12 +413,26 @@ function PackingSection({ list, save, userId, profiles, people = [], shared = fa
             {byPerson && <span className="packing-done-by" title={`${byPerson.label} 勾的`}>
               <AvatarMini profile={byPerson.profile} label={byPerson.label}/>{byPerson.label}
             </span>}
-            <button type="button" className="icon-button" aria-label="刪除"
-              onClick={() => save(list.filter(x => x.id !== item.id))}><Trash2 size={14}/></button>
+            <button type="button" className="packing-icon-btn" aria-label={`編輯：${item.label}`} title="編輯"
+              onClick={() => startEdit(item)}><Pencil size={15}/></button>
+            <button type="button" className="packing-icon-btn" aria-label={`刪除：${item.label}`} title="刪除"
+              onClick={() => removeItem(item)}><Trash2 size={15}/></button>
           </div>
         })}
       </div>
     })}
+    {addingCat
+      ? <form className="panel packing-add-cat" onSubmit={commitAddCat}>
+          <input value={newCat} autoFocus placeholder="新分類名稱…" aria-label="新分類名稱"
+            onChange={e => setNewCat(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Escape') { setAddingCat(false); setNewCat('') } }}/>
+          <button className="primary-btn" disabled={!newCat.trim()}><Plus size={15}/> 新增分類</button>
+          <button type="button" className="packing-icon-btn" aria-label="取消新增分類"
+            onClick={() => { setAddingCat(false); setNewCat('') }}><X size={16}/></button>
+        </form>
+      : <button type="button" className="packing-add-cat-btn" onClick={() => setAddingCat(true)}>
+          <Plus size={15}/> 新增分類
+        </button>}
     {!list.length && <div className="empty-state panel">{emptyText}</div>}
   </>
 }
@@ -346,6 +442,8 @@ export function Packing({ trip, update, userId, profiles = {}, memberIds = [] })
   const myId = userId || 'local-me'
   const mine = personalPacking(trip, myId)
   const shared = normalizePacking(trip.packing)
+  const mineCats = packingCategoriesOf(mine, trip.packingCategoriesByUser?.[myId])
+  const sharedCats = packingCategoriesOf(shared, trip.packingCategories)
   // 成員：正式成員（memberIds+profiles）；本機模式只有自己時，用舊 members 名字 fallback
   const legacyNames = (Array.isArray(trip.members) ? trip.members : []).filter(Boolean)
   const people = memberIds.length > 1 || !legacyNames.length
@@ -365,10 +463,10 @@ export function Packing({ trip, update, userId, profiles = {}, memberIds = [] })
         onClick={() => setTab('shared')}>共用行李<span>{sharedP.done}/{sharedP.total}</span></button>
     </div>
     {tab === 'mine'
-      ? <PackingSection list={mine} userId={myId} profiles={profiles} emptyText="清單是空的，自己加吧。"
-          save={next => update(withPersonalPacking(trip, myId, next))}/>
-      : <PackingSection list={shared} userId={myId} profiles={profiles} people={people} shared emptyText="清單是空的，大家一起加。"
-          save={next => update({ ...trip, packing: next })}/>}
+      ? <PackingSection list={mine} categories={mineCats} userId={myId} profiles={profiles} emptyText="清單是空的，自己加吧。"
+          save={(next, cats) => update(withPersonalPacking(trip, myId, next, cats))}/>
+      : <PackingSection list={shared} categories={sharedCats} userId={myId} profiles={profiles} people={people} shared emptyText="清單是空的，大家一起加。"
+          save={(next, cats) => update({ ...trip, packing: next, packingCategories: cats })}/>}
   </>
 }
 

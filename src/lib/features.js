@@ -96,8 +96,12 @@ export const DEFAULT_PERSONAL_PACKING = [
   ['換洗衣物', '衣物'], ['睡衣', '衣物']
 ].map(([label, category], i) => ({ id: `pack-mine-${i}`, label, category, done: false }))
 
+export const PACKING_UNCATEGORIZED = '未分類'
+const cleanCategory = v => String(v || '').trim().slice(0, 30)
+
 // assignee：userId（指定某人帶）| 'all'（大家都要帶）| null（未指定，舊資料預設）
 // doneByList：勾過的人（'all' 時各自勾）；doneBy 保留給舊版相容（= 清單第一人）
+// category：自由文字（使用者可改名/新增分類）；舊資料沒分類 → 「其他」
 function normalizePackingItems(packing) {
   return packing
     .filter(x => x && typeof x === 'object' && String(x.label || '').trim())
@@ -110,7 +114,7 @@ function normalizePackingItems(packing) {
       return {
         id: String(x.id || `pack-${i}`),
         label: String(x.label).trim(),
-        category: PACKING_CATEGORIES.includes(x.category) ? x.category : '其他',
+        category: cleanCategory(x.category) || '其他',
         done: Boolean(x.done),
         assignee,
         ...(doneByList.length ? { doneByList, doneBy: doneByList[0] } : {})
@@ -145,11 +149,90 @@ export function personalPacking(trip, userId) {
 }
 
 // 回傳套用個人清單後的新 trip（不動共用 packing、不動其他人的清單）
-export function withPersonalPacking(trip, userId, next) {
-  return {
+// categories 有給才一併存個人分類清單（空陣列也照存，刪掉的分類不復活）
+export function withPersonalPacking(trip, userId, next, categories) {
+  const out = {
     ...trip,
     packingByUser: { ...normalizePackingByUser(trip?.packingByUser), [userId]: normalizePackingItems(next || []) }
   }
+  if (categories !== undefined) {
+    out.packingCategoriesByUser = {
+      ...normalizePackingCategoriesByUser(trip?.packingCategoriesByUser),
+      [userId]: normalizePackingCategoryList(categories)
+    }
+  }
+  return out
+}
+
+// ---------- 行李分類（大標題可改名/新增/刪除） ----------
+// 分類清單獨立存（共用 packingCategories、個人 packingCategoriesByUser），
+// 這樣空分類留得住、改名/刪掉的分類不會被預設值補回來。
+// stored 不是陣列（舊資料）→ 從項目現有分類推導：預設分類照原順序、
+// 自訂分類照出現順序。stored 是陣列 → 以它為準，項目用到但清單沒有的補在後面。
+export function normalizePackingCategoryList(categories) {
+  if (!Array.isArray(categories)) return null
+  return [...new Set(categories.map(cleanCategory).filter(Boolean))]
+}
+
+export function normalizePackingCategoriesByUser(byUser) {
+  if (!byUser || typeof byUser !== 'object' || Array.isArray(byUser)) return {}
+  const out = {}
+  for (const [userId, cats] of Object.entries(byUser)) {
+    const list = normalizePackingCategoryList(cats)
+    if (userId && list) out[userId] = list
+  }
+  return out
+}
+
+export function packingCategoriesOf(list, stored) {
+  const items = Array.isArray(list) ? list : []
+  const itemCats = [...new Set(items.map(x => cleanCategory(x?.category) || '其他'))]
+  const explicit = normalizePackingCategoryList(stored)
+  if (!explicit) {
+    const known = PACKING_CATEGORIES.filter(c => itemCats.includes(c))
+    return [...known, ...itemCats.filter(c => !known.includes(c))]
+  }
+  return [...explicit, ...itemCats.filter(c => !explicit.includes(c))]
+}
+
+// 改分類名：清單與項目一起改；改成已存在的分類名＝合併（不留重複標題）
+export function renamePackingCategory(list, categories, oldName, newName) {
+  const from = cleanCategory(oldName), to = cleanCategory(newName)
+  const cats = packingCategoriesOf(list, categories)
+  if (!from || !to || from === to) return { list: list || [], categories: cats }
+  return {
+    list: (list || []).map(x => (cleanCategory(x.category) === from ? { ...x, category: to } : x)),
+    categories: [...new Set(cats.map(c => (c === from ? to : c)))]
+  }
+}
+
+export function addPackingCategory(categories, name) {
+  const cats = normalizePackingCategoryList(categories) || []
+  const clean = cleanCategory(name)
+  return clean && !cats.includes(clean) ? [...cats, clean] : cats
+}
+
+// 刪分類：裡面的項目移到「未分類」（刪「未分類」本身則移到「其他」），項目不遺失
+export function deletePackingCategory(list, categories, name) {
+  const target = cleanCategory(name)
+  const cats = packingCategoriesOf(list, categories)
+  if (!target || !cats.includes(target)) return { list: list || [], categories: cats }
+  const fallback = target === PACKING_UNCATEGORIZED ? '其他' : PACKING_UNCATEGORIZED
+  const nextList = (list || []).map(x => (cleanCategory(x.category) === target ? { ...x, category: fallback } : x))
+  const moved = nextList.some(x => x.category === fallback)
+  const nextCats = cats.filter(c => c !== target)
+  if (moved && !nextCats.includes(fallback)) nextCats.push(fallback)
+  return { list: nextList, categories: nextCats }
+}
+
+// 編輯項目文字/分類（空白文字不套用，避免把項目改沒了）
+export function updatePackingItem(list, itemId, patch = {}) {
+  return (list || []).map(x => {
+    if (x.id !== itemId) return x
+    const label = String(patch.label ?? x.label).trim()
+    const category = cleanCategory(patch.category ?? x.category) || '其他'
+    return { ...x, label: label || x.label, category }
+  })
 }
 
 // 勾過的人（新 doneByList ＋舊 doneBy 相容）

@@ -1499,3 +1499,28 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 @media (max-width:560px){.packing-assignee select{max-width:118px}}
 .packing-label{min-width:0;flex:1 1 120px}
 .packing-assignee select{max-width:112px}
+
+/* 行李：項目/分類可編輯 */
+.packing-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.packing-group-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}
+.packing-group-head h3 span{color:var(--ink-soft);font-size:12px;font-weight:600}
+.packing-group-actions{display:inline-flex;gap:4px;flex-shrink:0}
+.packing-icon-btn{min-width:40px;min-height:40px;border:0;border-radius:12px;background:transparent;color:var(--ink-soft);display:inline-grid;place-items:center;cursor:pointer;flex-shrink:0}
+.packing-icon-btn:hover{background:#fff0f4;color:var(--pink-600)}
+.packing-icon-btn:active{transform:scale(.92)}
+.packing-cat-input{flex:1;min-width:0;min-height:40px;border:1px solid var(--pink-400);border-radius:12px;padding:8px 12px;font-size:15px;font-weight:700;background:#fffdfb;outline:none;box-shadow:0 0 0 4px var(--pink-100)}
+.packing-group-empty{margin:0;padding:4px 0 8px;font-size:13px;color:var(--ink-soft)}
+.packing-label-text{border:0;background:none;padding:4px 0;text-align:left;font-size:14px;color:inherit;cursor:pointer;min-height:32px}
+.packing-row.done .packing-label-text{text-decoration:line-through}
+.packing-edit{gap:8px}
+.packing-edit-input{flex:1 1 140px;min-width:0;min-height:44px;border:1px solid var(--pink-400);border-radius:12px;padding:10px 12px;font-size:14px;background:#fffdfb;outline:none;box-shadow:0 0 0 4px var(--pink-100)}
+.packing-edit select{min-height:44px;border:1px solid #f0d9de;border-radius:12px;padding:8px;background:#fffdfb;font-size:13px;outline:none;max-width:140px}
+.packing-edit-save{min-height:44px;padding:10px 16px}
+.packing-edit-save:disabled{opacity:.45;cursor:not-allowed}
+.packing-add-cat{display:flex;gap:8px;align-items:center;padding:16px;margin-bottom:16px;flex-wrap:wrap}
+.packing-add-cat input{flex:1;min-width:160px;min-height:44px;border:1px solid #f0d9de;border-radius:12px;padding:10px 14px;font-size:14px;background:#fffdfb;outline:none}
+.packing-add-cat input:focus{border-color:var(--pink-400);box-shadow:0 0 0 4px var(--pink-100)}
+.packing-add-cat .primary-btn{min-height:44px}
+.packing-add-cat .primary-btn:disabled{opacity:.45;cursor:not-allowed}
+.packing-add-cat-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;margin-bottom:16px;border:1px dashed #eecdd6;border-radius:16px;background:#fff7f9;color:var(--pink-600);font-size:14px;font-weight:600;cursor:pointer}
+.packing-add-cat-btn:active{transform:scale(.99)}

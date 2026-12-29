@@ -295,3 +295,81 @@ test('飛機限制提醒：關鍵字命中與不誤報', () => {
   assert.equal(flightWarning('酒杯'), null)
   assert.equal(flightWarning(''), null)
 })
+
+import {
+  packingCategoriesOf, renamePackingCategory, addPackingCategory,
+  deletePackingCategory, updatePackingItem, PACKING_UNCATEGORIZED
+} from '../src/lib/features.js'
+
+test('行李分類：舊資料從項目推導、自訂分類保留、空分類留得住', () => {
+  const list = normalizePacking([
+    { id: 'a', label: '護照', category: '證件與金錢' },
+    { id: 'b', label: '泳衣', category: '海邊用品' },
+    { id: 'c', label: '雜物' }
+  ])
+  // 舊資料沒存分類清單 → 預設分類照原順序、自訂分類照出現順序、沒分類歸「其他」
+  assert.deepEqual(packingCategoriesOf(list, null), ['證件與金錢', '其他', '海邊用品'])
+  assert.equal(list[2].category, '其他')
+  // 存了分類清單 → 以它為準，空分類（沒有項目）也保留，項目用到但清單沒有的補後面
+  assert.deepEqual(packingCategoriesOf(list, ['海邊用品', '空分類']), ['海邊用品', '空分類', '證件與金錢', '其他'])
+  // 刪光分類存空陣列 → 不被預設補回來（只剩項目實際用的）
+  assert.deepEqual(packingCategoriesOf([], []), [])
+})
+
+test('行李分類：改名同步項目、改成既有分類名合併、新增不重複', () => {
+  const list = [
+    { id: 'a', label: '護照', category: '證件與金錢', done: false },
+    { id: 'b', label: '錢包', category: '證件與金錢', done: true },
+    { id: 'c', label: '外套', category: '衣物', done: false }
+  ]
+  const cats = ['證件與金錢', '衣物']
+  const renamed = renamePackingCategory(list, cats, '證件與金錢', '重要文件')
+  assert.deepEqual(renamed.categories, ['重要文件', '衣物'])
+  assert.deepEqual(renamed.list.map(x => x.category), ['重要文件', '重要文件', '衣物'])
+  assert.equal(renamed.list[1].done, true)
+  // 改成已存在的分類 → 合併，不留重複標題
+  const merged = renamePackingCategory(list, cats, '衣物', '證件與金錢')
+  assert.deepEqual(merged.categories, ['證件與金錢'])
+  assert.ok(merged.list.every(x => x.category === '證件與金錢'))
+  // 空白/同名不動
+  assert.deepEqual(renamePackingCategory(list, cats, '衣物', '  ').categories, cats)
+  assert.deepEqual(addPackingCategory(cats, '海邊用品'), ['證件與金錢', '衣物', '海邊用品'])
+  assert.deepEqual(addPackingCategory(cats, '衣物'), cats)
+  assert.deepEqual(addPackingCategory(cats, '  '), cats)
+})
+
+test('行李分類：刪分類項目移到未分類不遺失、刪未分類移到其他', () => {
+  const list = [
+    { id: 'a', label: '護照', category: '證件與金錢', done: false },
+    { id: 'b', label: '外套', category: '衣物', done: false }
+  ]
+  const next = deletePackingCategory(list, ['證件與金錢', '衣物'], '衣物')
+  assert.deepEqual(next.categories, ['證件與金錢', PACKING_UNCATEGORIZED])
+  assert.equal(next.list.length, 2)
+  assert.equal(next.list[1].category, PACKING_UNCATEGORIZED)
+  assert.equal(next.list[1].label, '外套')
+  // 刪空分類：不產生未分類
+  const empty = deletePackingCategory(list, ['證件與金錢', '衣物', '空分類'], '空分類')
+  assert.deepEqual(empty.categories, ['證件與金錢', '衣物'])
+  // 刪「未分類」本身 → 項目移到「其他」
+  const again = deletePackingCategory(next.list, next.categories, PACKING_UNCATEGORIZED)
+  assert.equal(again.list[1].category, '其他')
+  assert.deepEqual(again.categories, ['證件與金錢', '其他'])
+})
+
+test('行李項目編輯：改文字/移分類、空白不套用、飛機提醒依新文字重算', () => {
+  const list = [{ id: 'a', label: '耳機', category: '電子用品', done: true }]
+  const edited = updatePackingItem(list, 'a', { label: '行動電源', category: '隨身包' })
+  assert.equal(edited[0].label, '行動電源')
+  assert.equal(edited[0].category, '隨身包')
+  assert.equal(edited[0].done, true)
+  assert.ok(flightWarning(edited[0].label).text.includes('隨身'))
+  assert.equal(updatePackingItem(list, 'a', { label: '   ' })[0].label, '耳機')
+  // 個人分類清單跟個人清單一起存、不影響別人與共用
+  let trip = { packing: [], packingByUser: {}, packingCategoriesByUser: {} }
+  trip = withPersonalPacking(trip, 'user-1', edited, ['隨身包'])
+  trip = withPersonalPacking(trip, 'user-2', [], ['她的分類'])
+  assert.deepEqual(trip.packingCategoriesByUser['user-1'], ['隨身包'])
+  assert.deepEqual(trip.packingCategoriesByUser['user-2'], ['她的分類'])
+  assert.equal(personalPacking(trip, 'user-1')[0].category, '隨身包')
+})
