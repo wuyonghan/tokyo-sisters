@@ -952,8 +952,13 @@ function ImportModal({trip,onClose,onImport}) {
   const [error,setError]=useState('')
   const [parsed,setParsed]=useState(null) // {batch, preview}
   function onTextChange(value){ setText(value); setParsed(null); setError('') }
-  function parse(){
-    const result=parseImportBatch(text)
+  async function parse(){
+    let raw=text.trim()
+    if(/^https?:\/\//.test(raw)){
+      try{ const r=await fetch(raw); if(!r.ok) throw new Error(r.status); raw=await r.text() }
+      catch{ setParsed(null); setError('這個網址抓不到內容，請確認連結，或直接貼 JSON 全文。'); return }
+    }
+    const result=parseImportBatch(raw)
     if(!result.ok){ setParsed(null); setError(result.error); return }
     setError('')
     setParsed({batch:result.batch,preview:previewImport(trip,result.batch)})
@@ -967,7 +972,7 @@ function ImportModal({trip,onClose,onImport}) {
   return <div className="modal-scrim" onClick={onClose}>
     <div className="modal panel import-modal" onClick={e=>e.stopPropagation()} role="dialog" aria-label="匯入整理結果">
       <div className="panel-head"><div><div className="eyebrow">IMPORT</div><h3>匯入整理結果</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
-      <p className="form-hint">把整理好的 JSON 整段貼進來，先解析預覽確認內容，再按確認匯入。情報卡會進收集箱重新投票（愛心清空），被取代的原卡會移除，備忘進收藏備忘；同一批（相同 importId）只能匯入一次。</p>
+      <p className="form-hint">把整理好的 JSON 整段貼進來（或貼 JSON 檔案的網址），先解析預覽確認內容，再按確認匯入。情報卡會進收集箱重新投票（愛心清空），被取代的原卡會移除，備忘進收藏備忘；同一批（相同 importId）只能匯入一次。</p>
       <textarea className="split-textarea import-textarea" value={text} onChange={e=>onTextChange(e.target.value)} rows={8} placeholder={'{"importId":"2026-12-30-...","cards":[...],"notes":[...]}'} aria-label="整理結果 JSON"/>
       {error&&<p className="form-error import-error" role="alert">{error}</p>}
       {preview&&(preview.alreadyImported
