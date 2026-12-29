@@ -962,3 +962,17 @@ body{line-height:1.65}
 .import-actions-right{display:inline-flex;gap:9px;flex-wrap:wrap}
 .store-tag{background:#fff3e8;color:#b0724f;box-shadow:0 4px 12px rgba(176,114,79,.25)}
 .convenience-tag{display:inline-flex;align-items:center;gap:5px;justify-self:start;background:#fff3e8;color:#b0724f;border:1.5px solid #f3e0cd;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800}
+
+/* 配色參考 Glam up 模板：柔和珊瑚粉＋淡櫻花粉＋白，扁平輕盈，拿掉桃紅糖果感 */
+:root{
+  --pink-50:#fff8f8; --pink-100:#fdeef0; --pink-200:#f9dde4; --pink-300:#f6c3ca;
+  --pink-400:#f2a0a9; --pink-500:#f0808c; --pink-600:#dd6b78;
+}
+.primary-btn{background:linear-gradient(180deg,#f58a94,#f0808c);box-shadow:0 6px 16px rgba(240,128,140,.28)}
+.primary-btn:hover{filter:brightness(1.03)}
+.primary-btn:active{box-shadow:0 2px 8px rgba(240,128,140,.25)}
+.bottom-nav-item.active{color:#dd6b78}
+.bottom-nav-item.active .bottom-nav-icon{background:linear-gradient(180deg,#f9c6cb,#f5a3ab);box-shadow:0 3px 0 #e58a93}
+.like-btn.liked,.heart-btn.liked{background:linear-gradient(180deg,#f58a94,#f0808c)}
+
+.big-like-btn.liked{background:linear-gradient(180deg,#f5a3ab,var(--pink-500));box-shadow:0 5px 0 var(--pink-600),0 14px 28px rgba(240,128,140,.35)}
