@@ -443,3 +443,5 @@ footer::after{content:" ✦ ♡";letter-spacing:4px}
 .invite-btn{background:linear-gradient(180deg,#fff0f4,#ffe0ec)!important;color:var(--pink-600)!important;font-weight:800}
 .empty-invite{margin-top:16px;display:flex;justify-content:center}
 .lamb-mark{border-radius:28%;object-fit:cover;box-shadow:0 4px 14px #e56b9633}
+.trip-switcher-actions button{white-space:nowrap}
+.art-caption{right:26px;max-width:45%;text-align:right;overflow-wrap:anywhere}
