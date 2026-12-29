@@ -51,7 +51,7 @@ function Avatar({profile, size=30, fallback='♡'}) {
 
 // 邀請朋友：複製邀請訊息＋網站連結（clipboard API，失敗時退回舊方法）
 async function copyInvite() {
-  const text = `來一起玩 Tokyo Sisters ♡ 先用 Google 登入、設定名字和頭貼，我再開放行程給你：${window.location.origin}/`
+  const text = `來一起玩朋趣 ♡ 先用 Google 登入、設定名字和頭貼，我再開放行程給你：${window.location.origin}/`
   try {
     await navigator.clipboard.writeText(text)
     return true
@@ -220,8 +220,8 @@ export default function App() {
     <span className="login-sparkle s1">✦</span><span className="login-sparkle s2">♡</span><span className="login-sparkle s3">✦</span>
     <div className="login-card panel">
       <div className="brand-mark login-mark"><LambMark size={56}/></div>
-      <div className="eyebrow">TOKYO SISTERS</div>
-      <h1>我們的旅行小天地</h1>
+      <div className="eyebrow">朋趣 · PENGQU</div>
+      <h1>朋友一起玩的旅行小天地</h1>
       <p>行程只開放給受邀成員，登入後就能看到管理員開放給你的行程 ♡</p>
       <button className="primary-btn login-google" onClick={login}><LogIn size={16}/> 用 Google 登入</button>
       {toast&&<p className="form-error">{toast}</p>}
@@ -235,7 +235,7 @@ export default function App() {
     <span className="login-sparkle s1">✦</span><span className="login-sparkle s2">♡</span><span className="login-sparkle s3">✦</span>
     <div className="login-card panel">
       <div className="brand-mark login-mark"><LambMark size={56}/></div>
-      <div className="eyebrow">TOKYO SISTERS</div>
+      <div className="eyebrow">朋趣 · PENGQU</div>
       <h1>{isAdmin ? '還沒有行程' : '還沒有開放給你的行程'}</h1>
       <p>{isAdmin ? '新增第一個行程，開始規劃旅行吧 ♡' : '請等管理員開放行程給你，開放後重新整理就會出現 ♡'}</p>
       <div className="empty-actions">
@@ -254,7 +254,7 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen?'open':''}`}>
-      <div className="brand"><div className="brand-mark"><LambMark size={42}/></div><div><b>{trip.title}</b><small>{trip.subtitle || trip.destination || 'OUR TRIP'}</small></div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
+      <div className="brand"><div className="brand-mark"><LambMark size={42}/></div><div><b>朋趣</b><small>{trip.title}</small></div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
       <div className="trip-switcher">
         <label>目前行程
           <select value={trip.id} onChange={e=>switchTrip(e.target.value)} aria-label="切換行程">
@@ -291,7 +291,7 @@ export default function App() {
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip}/>}
         {page==='notes'&&<Notes trip={trip} update={updateCurrentTrip}/>}
       </div>
-      <footer>MADE WITH LOVE ♡ &nbsp; {trip.title.toUpperCase()}</footer>
+      <footer>MADE WITH LOVE ♡ &nbsp; 朋趣 PENGQU</footer>
     </main>
     {tripForm&&<TripFormModal
       mode={tripForm.mode}
