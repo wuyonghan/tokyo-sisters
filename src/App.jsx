@@ -20,8 +20,8 @@ import { detectMultiPlace, rowsToText, textToRows, splitLink } from './lib/split
 import { withDeletedSeedIds } from './lib/seed'
 
 const allNav = [
-  ['home','首頁',House],['itinerary','每日行程',CalendarDays],['travel','旅途模式',Navigation],['weather','富士山天氣',CloudSun],
-  ['inbox','情報收集箱',Link2],['map','景點地圖',MapPinned],['expenses','旅費記帳',Wallet],['packing','行李清單',Luggage],['notes','收藏備忘',Heart]
+  ['home','首頁',House],['itinerary','行程',CalendarDays],['travel','旅途',Navigation],['weather','天氣',CloudSun],
+  ['inbox','收集箱',Link2],['map','地圖',MapPinned],['expenses','記帳',Wallet],['packing','行李',Luggage],['notes','備忘',Heart]
 ]
 const CATEGORY_ICONS = { '景點': Landmark, '餐廳': UtensilsCrossed, '甜點': CakeSlice, '購物': ShoppingBag, '體驗': Ticket, '交通': TrainFront, '攻略': BookOpen, '其他': Sparkles }
 const linkCategories = ['景點', '餐廳', '甜點', '購物', '體驗', '交通', '攻略', '其他']
@@ -46,7 +46,7 @@ function Avatar({profile, size=30, fallback='♡'}) {
 
 // 邀請朋友：複製邀請訊息＋網站連結（clipboard API，失敗時退回舊方法）
 async function copyInvite() {
-  const text = `來一起玩朋趣 ♡ 先用 Google 登入、設定你的名字、暱稱和頭貼，等我同意你加入行程，我們就能一起規劃了：${window.location.origin}/`
+  const text = `來一起玩朋趣！Google 登入、設定名字頭貼，等我同意加入：${window.location.origin}/`
   try {
     await navigator.clipboard.writeText(text)
     return true
@@ -194,7 +194,7 @@ export default function App() {
       setData({ ...remote, activeTripId: keepActive })
       if (tripsChanged && Date.now() - lastRemoteToastRef.current > 10000) {
         lastRemoteToastRef.current = Date.now()
-        setToast('朋友更新了行程 ♡')
+        setToast('行程已更新')
       }
     } catch { /* 暫時抓不到就等下次輪詢，不打擾使用者 */ }
     finally { refreshingRef.current = false }
@@ -241,7 +241,7 @@ export default function App() {
   async function update(next) {
     setData(next)
     savingRef.current += 1
-    try { await saveWorkspace(next, user); setToast(hasSupabase ? '已儲存' : '已儲存於此裝置（尚未同步）') }
+    try { await saveWorkspace(next, user); setToast(hasSupabase ? '已儲存' : '已存本機') }
     catch(e) { setToast(`儲存失敗：${e.message}`) }
     finally {
       savingRef.current -= 1
@@ -283,7 +283,7 @@ export default function App() {
   function handleSaveProfile(profile) {
     update({ ...data, profiles: { ...profiles, [user.id]: { ...profiles[user.id], ...profile } } })
     setProfileOpen(false)
-    setToast('個人檔案已儲存 ♡')
+    setToast('已儲存')
   }
   function handleDeleteTrip() {
     if (data.trips.length <= 1) { setToast('至少要保留一個行程'); return }
@@ -297,7 +297,7 @@ export default function App() {
 
   async function inviteFriends() {
     const ok = await copyInvite()
-    setToast(ok ? '邀請訊息複製好了，貼給朋友吧 ♡' : '複製失敗，把網站連結直接傳給朋友也可以喔')
+    setToast(ok ? '邀請已複製' : '複製失敗，直接傳連結也可以')
   }
   async function login() {
     try { await signInWithGoogle() } catch(e) { setToast(e.message) }
@@ -309,23 +309,23 @@ export default function App() {
     <div className="login-card panel">
       <div className="brand-mark login-mark"><LambMark size={56}/></div>
       <div className="eyebrow">朋趣 · PENGQU</div>
-      <h1>朋友一起玩的旅行小天地</h1>
-      <p>行程只開放給受邀成員。登入後先設定名字、暱稱和頭貼，等管理員同意你加入就能一起玩 ♡</p>
+      <h1>朋友一起玩</h1>
+      <p>登入、設定名字頭貼，等管理員同意加入。</p>
       <button className="primary-btn login-google" onClick={login}><LogIn size={16}/> 用 Google 登入</button>
       {toast&&<p className="form-error">{toast}</p>}
     </div>
   </div>
   if (!data) return <div className="loading">{loadError
     ? <div className="login-card panel"><h3>載入失敗</h3><p>{loadError}</p><button className="primary-btn" onClick={()=>window.location.reload()}>重新整理</button></div>
-    : <div className="loading-inner"><LambMark size={84} className="loading-lamb"/><p>正在準備你們的旅行 ♡</p></div>}</div>
+    : <div className="loading-inner"><LambMark size={84} className="loading-lamb"/><p>載入中…</p></div>}</div>
   if (!trip) return <div className="login-screen">
     <span className="login-cloud c1"/><span className="login-cloud c2"/><span className="login-cloud c3"/>
     <span className="login-sparkle s1">✦</span><span className="login-sparkle s2">♡</span><span className="login-sparkle s3">✦</span>
     <div className="login-card panel">
       <div className="brand-mark login-mark"><LambMark size={56}/></div>
       <div className="eyebrow">朋趣 · PENGQU</div>
-      <h1>{isAdmin ? '還沒有行程' : '還沒有開放給你的行程'}</h1>
-      <p>{isAdmin ? '新增第一個行程，開始規劃旅行吧 ♡' : '先點下面設定你的名字、暱稱和頭貼，等管理員同意你加入行程後，重新整理就會出現 ♡'}</p>
+      <h1>{isAdmin ? '還沒有行程' : '尚未開放'}</h1>
+      <p>{isAdmin ? '新增第一個行程吧。' : '先設定名字頭貼，等管理員同意加入。'}</p>
       <div className="empty-actions">
         {user&&<button className="profile-btn" onClick={()=>setProfileOpen(true)}><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button>}
         {isAdmin&&<button className="primary-btn" onClick={()=>setTripForm({mode:'add'})}><Plus size={15}/> 新增行程</button>}
@@ -355,15 +355,15 @@ export default function App() {
           <button type="button" onClick={handleDeleteTrip} disabled={data.trips.length<=1} title={data.trips.length<=1?'至少保留一個行程':'刪除目前行程'}><Trash2 size={12}/> 刪除</button>
         </div>}
         {canManageAccess&&<button type="button" className="access-btn" onClick={()=>{setAccessOpen(true);setMenuOpen(false)}}><ShieldCheck size={13}/> 成員權限</button>}
-        <button type="button" className="access-btn invite-btn" onClick={inviteFriends}><UserPlus size={13}/> 邀請朋友一起玩</button>
+        <button type="button" className="access-btn invite-btn" onClick={inviteFriends}><UserPlus size={13}/> 邀請朋友</button>
       </div>
       <div className="trip-chip"><span className="chip-dot"/> {rangeLabel(trip)}{trip.destination?` · ${trip.destination}`:''}</div>
       <nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}}><Icon size={18}/><span>{label}</span>{page===id&&<i/>}</button>)}</nav>
       <div className="sidebar-bottom">
         <div className="travelers"><Users size={16}/><span>TRAVEL BUDDIES</span></div>
         <div className="profile-list">{memberIds.map(id=><div className="profile-chip" key={id}><Avatar profile={memberProfiles[id]} size={28}/><span>{displayName(memberProfiles[id],'成員')}{id===user?.id?'（你）':''}</span></div>)}</div>
-        <p>{memberNames.join('・')}的旅行<br/>{memberIds.length<=1?'邀請朋友登入後，在「成員權限」同意他們加入 ♡':'把想去的地方都收藏起來。'}</p>
-        <p className="install-hint">手機瀏覽器選單點「加入主畫面」，就能像 App 一樣開朋趣 ♡</p>
+        <p>{memberNames.join('・')}的旅行{memberIds.length<=1?<><br/>邀朋友登入後，在「成員權限」同意加入。</>:null}</p>
+        <p className="install-hint">瀏覽器選單「加入主畫面」＝ App</p>
       </div>
     </aside>
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
@@ -406,7 +406,7 @@ export default function App() {
       access={data.access || {}}
       myId={user?.id}
       onClose={()=>setAccessOpen(false)}
-      onSubmit={(nextAccess,nextTrips)=>{ update({ ...data, access: nextAccess, trips: nextTrips }); setAccessOpen(false); setToast('成員名單已更新 ♡') }}
+      onSubmit={(nextAccess,nextTrips)=>{ update({ ...data, access: nextAccess, trips: nextTrips }); setAccessOpen(false); setToast('成員已更新') }}
     />}
     <BigTextOverlay data={bigText} onClose={()=>setBigText(null)}/>
     {toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
@@ -459,7 +459,7 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
         {isMe
           ? <span className="access-joined-badge">成員</span>
           : joined
-            ? <button type="button" className="outline-btn access-remove-btn" onClick={()=>setJoined(trip.id,id,false)}>移除成員</button>
+            ? <button type="button" className="outline-btn access-remove-btn" onClick={()=>setJoined(trip.id,id,false)}>移除</button>
             : <button type="button" className="primary-btn access-approve-btn" onClick={()=>setJoined(trip.id,id,true)}><UserPlus size={14}/> 同意加入</button>}
       </div>
     </div>
@@ -468,24 +468,24 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
   return <div className="modal-scrim" onClick={onClose}>
     <form className="modal panel access-modal" onClick={e=>e.stopPropagation()} onSubmit={submit}>
       <div className="panel-head"><div><div className="eyebrow">MEMBERS</div><h3>成員權限</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
-      <p className="form-hint">朋友用 Google 登入、設定好名字暱稱和頭貼後，就會出現在下面。你按「同意加入」，她才成為這個行程的成員，看得到行程、能一起編輯和按喜歡；移除成員會同時收回權限。</p>
+      <p className="form-hint">朋友登入後會出現在下面。同意加入，她才看得到行程。</p>
       {trips.map(trip => {
         const joinedIds = [...(memberMap[trip.id] || [])]
         const pendingIds = otherIds.filter(id => !memberMap[trip.id]?.has(id))
         return <div className="access-trip-section" key={trip.id}>
           <div className="access-trip-head"><b>{trip.title}</b><small>{shortDate(trip.startDate)}–{shortDate(trip.endDate)} · {joinedIds.length} 位成員</small></div>
-          <div className="access-group-label">已加入的成員</div>
+          <div className="access-group-label">成員</div>
           {joinedIds.map(id => personRow(id, trip))}
-          <div className="access-group-label">等你同意的人</div>
+          <div className="access-group-label">待同意</div>
           {pendingIds.length
             ? pendingIds.map(id => personRow(id, trip))
-            : <p className="form-hint">{otherIds.length ? '沒有人在等同意了 ♡' : '還沒有朋友登入過。把邀請訊息傳給她們，登入建好檔案後就會出現在這裡。'}</p>}
+            : <p className="form-hint">{otherIds.length ? '沒有待同意的人。' : '還沒人登入，先傳邀請給朋友。'}</p>}
         </div>
       })}
-      <div className="empty-invite"><button type="button" className="outline-btn" onClick={inviteFromModal}><Copy size={14}/> {inviteCopied ? '複製好了，貼給朋友吧 ♡' : '複製邀請訊息'}</button></div>
+      <div className="empty-invite"><button type="button" className="outline-btn" onClick={inviteFromModal}><Copy size={14}/> {inviteCopied ? '已複製' : '複製邀請'}</button></div>
       <div className="modal-actions">
         <button type="button" className="outline-btn" onClick={onClose}>取消</button>
-        <button type="submit" className="primary-btn"><Lock size={14}/> 儲存成員名單</button>
+        <button type="submit" className="primary-btn"><Lock size={14}/> 儲存</button>
       </div>
     </form>
   </div>
@@ -516,16 +516,16 @@ function ProfileModal({user,initial,onClose,onSubmit}) {
       setAvatar(canvas.toDataURL('image/jpeg', 0.85))
       URL.revokeObjectURL(img.src)
     }
-    img.onerror = () => setError('這張照片讀不進來，換一張試試')
+    img.onerror = () => setError('照片讀不到，換一張')
     img.src = URL.createObjectURL(file)
   }
   return <div className="modal-scrim" onClick={onClose}>
     <form className="modal panel profile-modal" onClick={e=>e.stopPropagation()} onSubmit={submit}>
-      <div className="panel-head"><div><div className="eyebrow">YOUR PROFILE</div><h3>設定名字和頭貼</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
-      <div className="profile-preview"><Avatar profile={{name,nickname,avatar}} size={84}/><div><b>{nickname.trim() || name.trim() || '你的名字'}</b><small>{name.trim() && nickname.trim() ? `${name.trim()} · ` : ''}大家會在成員名單和愛心旁看到這個暱稱和頭貼</small></div></div>
+      <div className="panel-head"><div><div className="eyebrow">YOUR PROFILE</div><h3>名字與頭貼</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
+      <div className="profile-preview"><Avatar profile={{name,nickname,avatar}} size={84}/><div><b>{nickname.trim() || name.trim() || '你的名字'}</b><small>{name.trim() && nickname.trim() ? name.trim() : '成員名單會顯示這個'}</small></div></div>
       <label>名字<input value={name} onChange={e=>setName(e.target.value)} placeholder="例如：吳小涵" maxLength={30} required/></label>
-      <label>暱稱（選填，大家平常叫你的名字）<input value={nickname} onChange={e=>setNickname(e.target.value)} placeholder="例如：涵涵" maxLength={20}/></label>
-      <label className="avatar-label"><Camera size={15}/> 換頭貼（點一個，或上傳自己的照片）</label>
+      <label>暱稱（選填）<input value={nickname} onChange={e=>setNickname(e.target.value)} placeholder="例如：涵涵" maxLength={20}/></label>
+      <label className="avatar-label"><Camera size={15}/> 頭貼</label>
       <div className="avatar-grid">
         {AVATAR_CHOICES.map(choice=><button key={choice} type="button" className={avatar===choice?'avatar-choice selected':'avatar-choice'} onClick={()=>setAvatar(choice)} aria-label={`頭貼 ${choice}`}>{choice}</button>)}
         {googleAvatar&&<button type="button" className={avatar===googleAvatar?'avatar-choice photo selected':'avatar-choice photo'} onClick={()=>setAvatar(googleAvatar)} title="用 Google 頭貼"><img src={googleAvatar} alt="Google 頭貼" referrerPolicy="no-referrer"/></button>}
@@ -534,7 +534,7 @@ function ProfileModal({user,initial,onClose,onSubmit}) {
           <input type="file" accept="image/*" onChange={onPhoto} hidden/>
         </label>
       </div>
-      <p className="form-hint">選好上方預覽會馬上變。最後一個是上傳自己的照片{googleAvatar?'，倒數第二個是你的 Google 頭貼':''}。之後隨時點右上角自己的頭貼，就能換頭貼、改名字和暱稱。</p>
+      <p className="form-hint">點右上角頭貼，隨時可改。</p>
       {error&&<p className="form-error">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="outline-btn" onClick={onClose}>先不要</button>
@@ -563,7 +563,7 @@ function TripFormModal({mode,initial,onClose,onSubmit}) {
   }
   return <div className="modal-scrim" onClick={onClose}>
     <form className="modal panel" onClick={e=>e.stopPropagation()} onSubmit={submit}>
-      <div className="panel-head"><div><div className="eyebrow">{mode==='edit'?'EDIT TRIP':'NEW TRIP'}</div><h3>{mode==='edit'?'編輯行程資料':'新增行程'}</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
+      <div className="panel-head"><div><div className="eyebrow">{mode==='edit'?'EDIT TRIP':'NEW TRIP'}</div><h3>{mode==='edit'?'編輯行程':'新增行程'}</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
       <label>行程標題<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：京都賞楓之旅" required/></label>
       <label>副標題（選填）<input value={form.subtitle} onChange={e=>setForm({...form,subtitle:e.target.value})} placeholder="例如：OUR AUTUMN TRIP"/></label>
       <label>目的地<input value={form.destination} onChange={e=>setForm({...form,destination:e.target.value})} placeholder="例如：京都"/></label>
@@ -572,12 +572,12 @@ function TripFormModal({mode,initial,onClose,onSubmit}) {
         <label>結束日期<input type="date" value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})} required/></label>
       </div>
       <p className="form-hint">{mode==='edit'
-        ? '改日期不會刪除已排的行程項目。成員在「成員權限」裡管理：朋友登入建好檔案後，你同意加入她就成為成員。'
-        : '不用先打成員名字：你會自動成為成員，朋友登入建好檔案後，再到「成員權限」同意她們加入就好 ♡'}</p>
+        ? '改日期不會刪已排項目。成員在「成員權限」管理。'
+        : '朋友登入後，在「成員權限」同意加入。'}</p>
       {error&&<p className="form-error">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="outline-btn" onClick={onClose}>取消</button>
-        <button type="submit" className="primary-btn"><CheckCircle2 size={15}/> {mode==='edit'?'儲存修改':'建立行程'}</button>
+        <button type="submit" className="primary-btn"><CheckCircle2 size={15}/> {mode==='edit'?'儲存':'建立'}</button>
       </div>
     </form>
   </div>
@@ -616,27 +616,27 @@ function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
       </div>
     </div>
     <div className="hero-cover-actions">
-      <label className="hero-cover-btn"><ImagePlus size={14}/> {trip.coverImage?'換封面':'設定封面照'}<input type="file" accept="image/*" onChange={onCover} hidden/></label>
+      <label className="hero-cover-btn"><ImagePlus size={14}/> {trip.coverImage?'換封面':'封面照'}<input type="file" accept="image/*" onChange={onCover} hidden/></label>
       {trip.coverImage&&<button type="button" className="hero-cover-btn" onClick={()=>update({...trip,coverImage:''})}>移除</button>}
     </div>
   </section>
   {coverError&&<p className="form-error">{coverError}</p>}
-  <div className="section-title"><div><div className="eyebrow">OUR JOURNEY</div><h2>旅行小總覽</h2></div><span className="muted">{shortDate(trip.startDate)} — {shortDate(trip.endDate)}</span></div>
+  <div className="section-title"><div><div className="eyebrow">OUR JOURNEY</div><h2>總覽</h2></div><span className="muted">{shortDate(trip.startDate)} — {shortDate(trip.endDate)}</span></div>
   <div className="stats-grid">
-    <Stat icon={CalendarDays} label="旅行天數" value={`${dates.length} DAYS`} note={rangeLabel(trip)}/>
-    <Stat icon={MapPin} label="已安排項目" value={count} note="個行程項目"/>
-    <Stat icon={Wallet} label="已記錄旅費" value={formatTWD(totalTWD)} note="換算台幣 · 共同記帳"/>
-    <Stat icon={Users} label="旅行夥伴" value={String(memberIds.length).padStart(2,'0')} note={memberNames.join('・') || '邀請朋友加入吧'}/>
+    <Stat icon={CalendarDays} label="天數" value={`${dates.length} DAYS`} note={rangeLabel(trip)}/>
+    <Stat icon={MapPin} label="行程" value={count} note="個項目"/>
+    <Stat icon={Wallet} label="旅費" value={formatTWD(totalTWD)} note="台幣"/>
+    <Stat icon={Users} label="夥伴" value={String(memberIds.length).padStart(2,'0')} note={memberNames.join('・') || '邀朋友加入'}/>
   </div>
   <div className="home-grid">
     {trip.flightInfo
-      ?<div className="panel"><div className="panel-head"><div><div className="eyebrow">FLIGHT DETAILS</div><h3>航班資訊</h3></div><Plane size={19}/></div><div className="flight-row"><div><small>{trip.flightInfo.outbound.label}</small><b>{trip.flightInfo.outbound.code}</b><span>{trip.flightInfo.outbound.detail}</span></div><div className="flight-line">✈ ─────────</div><div><small>{trip.flightInfo.inbound.label}</small><b>{trip.flightInfo.inbound.code}</b><span>{trip.flightInfo.inbound.detail}</span></div></div></div>
-      :<div className="panel"><div className="panel-head"><div><div className="eyebrow">TRIP DETAILS</div><h3>行程資訊</h3></div><MapPin size={19}/></div><div className="flight-row"><div><small>目的地</small><b>{trip.destination||'待定'}</b><span>{rangeLabel(trip)}</span></div><div className="flight-line">♡ ─────────</div><div><small>成員</small><b>{memberIds.length} 人</b><span>{memberNames.join('・')}</span></div></div></div>}
-    <div className="panel highlight-panel"><div className="eyebrow">DON'T FORGET</div><h3>旅行小提醒</h3>{isTokyo
-      ?<><p>1/20 河口湖富士山一日遊，出發前記得再次確認雲量與能見度。</p><button className="text-link" onClick={()=>setPage('weather')}>查看富士山天氣 <span>→</span></button></>
-      :<><p>把想去的地方先丟進情報收集箱，全部成員都喜歡後就能一鍵加入行程。</p><button className="text-link" onClick={()=>setPage('inbox')}>打開情報收集箱 <span>→</span></button></>}</div>
+      ?<div className="panel"><div className="panel-head"><div><div className="eyebrow">FLIGHT DETAILS</div><h3>航班</h3></div><Plane size={19}/></div><div className="flight-row"><div><small>{trip.flightInfo.outbound.label}</small><b>{trip.flightInfo.outbound.code}</b><span>{trip.flightInfo.outbound.detail}</span></div><div className="flight-line">✈ ─────────</div><div><small>{trip.flightInfo.inbound.label}</small><b>{trip.flightInfo.inbound.code}</b><span>{trip.flightInfo.inbound.detail}</span></div></div></div>
+      :<div className="panel"><div className="panel-head"><div><div className="eyebrow">TRIP DETAILS</div><h3>行程</h3></div><MapPin size={19}/></div><div className="flight-row"><div><small>目的地</small><b>{trip.destination||'待定'}</b><span>{rangeLabel(trip)}</span></div><div className="flight-line">♡ ─────────</div><div><small>成員</small><b>{memberIds.length} 人</b><span>{memberNames.join('・')}</span></div></div></div>}
+    <div className="panel highlight-panel"><div className="eyebrow">DON'T FORGET</div><h3>提醒</h3>{isTokyo
+      ?<><p>1/20 富士山一日遊，出發前看天氣。</p><button className="text-link" onClick={()=>setPage('weather')}>天氣 <span>→</span></button></>
+      :<><p>大家都喜歡，就能加入行程。</p><button className="text-link" onClick={()=>setPage('inbox')}>收集箱 <span>→</span></button></>}</div>
   </div>
-  <div className="quick-links"><button onClick={()=>setPage('travel')}>旅途模式 <span>→</span></button><button onClick={()=>setPage('itinerary')}>打開每日行程 <span>→</span></button><button onClick={()=>setPage('packing')}>行李清單 <span>→</span></button><button onClick={()=>setPage('expenses')}>記錄旅費 <span>→</span></button></div>
+  <div className="quick-links"><button onClick={()=>setPage('travel')}>旅途模式 <span>→</span></button><button onClick={()=>setPage('itinerary')}>每日行程 <span>→</span></button><button onClick={()=>setPage('packing')}>行李清單 <span>→</span></button><button onClick={()=>setPage('expenses')}>記帳 <span>→</span></button></div>
   </>;
 }
 function Stat({icon:Icon,label,value,note}) { return <div className="stat-card"><div className="stat-icon"><Icon size={18}/></div><small>{label}</small><b>{value}</b><span>{note}</span></div> }
@@ -649,11 +649,11 @@ function Itinerary({trip,update,dates,selectedDate,setSelectedDate,showBig}) {
   const theme=trip.dayThemes?.[selectedDate]
   function add(e){e.preventDefault();if(!form.title.trim())return;update({...trip,itinerary:{...trip.itinerary,[selectedDate]:[...items,{...form,id:uid()}]}});setForm({time:'上午',title:'',area:'',note:''})}
   function remove(id){update(withDeletedSeedIds({...trip,itinerary:{...trip.itinerary,[selectedDate]:items.filter(x=>x.id!==id)}},id))}
-  return <><PageHeading eyebrow="PLAN YOUR DAYS" title="每日行程" desc="一天一至兩個相近區域，留一點時間給意外的驚喜。"/>
+  return <><PageHeading eyebrow="PLAN YOUR DAYS" title="行程" desc="一天排一兩個區域就好。"/>
     <div className="date-strip" style={{gridTemplateColumns:`repeat(${Math.min(dates.length,8)},1fr)`}}>{dates.map(d=><button key={d} onClick={()=>setSelectedDate(d)} className={selectedDate===d?'date-pill selected':'date-pill'}><small>{monthOf(d)}</small><b>{Number(d.slice(8,10))}</b><span>{weekdayOf(d)}</span></button>)}</div>
     <div className="itinerary-layout"><div className="panel itinerary-panel"><div className="panel-head"><div><div className="eyebrow">{selectedDate.replaceAll('-','.')}</div><h3>{theme?.theme||'Today’s little adventure'} {theme?.status&&<span className={`status-tag ${theme.status==='候選'?'candidate':'confirmed'}`}>{theme.status}</span>}</h3></div><span className="count-badge">{items.length} ITEMS</span></div>
-      {items.length===0&&!home?<div className="empty-state">今天還沒有安排。去情報收集箱，全部成員都按喜歡後按「加入行程」，就會自動排進來 ♡</div>:<div className="timeline">{home&&lodgingRow('start')}{items.length===0&&<div className="empty-state">今天還沒有安排。去情報收集箱，全部成員都按喜歡後按「加入行程」，就會自動排進來 ♡</div>}{items.map((it)=><div className="timeline-item" key={it.id}><div className="timeline-dot"/><div className="timeline-time"><Clock3 size={13}/>{it.time}</div><div className="timeline-card">{it.image?<img className="item-thumb" src={it.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>:(()=>{const CatIcon=CATEGORY_ICONS[it.category]||MapPin;return <span className="item-thumb item-thumb-icon"><CatIcon size={20}/></span>})()}<div className="timeline-card-body"><h4>{it.title}{it.status&&<span className={`status-tag ${it.status==='候選'?'candidate':'confirmed'}`}>{it.status}</span>}</h4><p><MapPin size={13}/>{it.area||'地點待補'}</p>{it.address&&<p className="item-address">{it.address}</p>}{it.note&&<small>{it.note}</small>}{it.link&&<a className="item-link" href={it.link} target="_blank" rel="noreferrer">看影片 <ExternalLink size={11}/></a>}<div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(it)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a></div></div><button className="icon-button" onClick={()=>remove(it.id)} aria-label="刪除"><Trash2 size={15}/></button></div></div>)}{home&&items.length>0&&lodgingRow('end')}</div>}
-    </div><form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD A STOP</div><h3>新增行程</h3><label>時間<select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['上午','中午','下午','晚上','全天','自訂時間'].map(x=><option key={x}>{x}</option>)}</select></label><label>景點／活動<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="想去的地方..." required/></label><label>區域<input value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="例如：淺草"/></label><label>備註<textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder="交通、預約或想做的事..."/></label><button className="primary-btn"><Plus size={16}/> 加入行程</button></form></div>
+      {items.length===0&&!home?<div className="empty-state">今天沒安排。去收集箱加入吧。</div>:<div className="timeline">{home&&lodgingRow('start')}{items.length===0&&<div className="empty-state">今天沒安排。去收集箱加入吧。</div>}{items.map((it)=><div className="timeline-item" key={it.id}><div className="timeline-dot"/><div className="timeline-time"><Clock3 size={13}/>{it.time}</div><div className="timeline-card">{it.image?<img className="item-thumb" src={it.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>:(()=>{const CatIcon=CATEGORY_ICONS[it.category]||MapPin;return <span className="item-thumb item-thumb-icon"><CatIcon size={20}/></span>})()}<div className="timeline-card-body"><h4>{it.title}{it.status&&<span className={`status-tag ${it.status==='候選'?'candidate':'confirmed'}`}>{it.status}</span>}</h4><p><MapPin size={13}/>{it.area||'地點待補'}</p>{it.address&&<p className="item-address">{it.address}</p>}{it.note&&<small>{it.note}</small>}{it.link&&<a className="item-link" href={it.link} target="_blank" rel="noreferrer">看影片 <ExternalLink size={11}/></a>}<div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(it)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a></div></div><button className="icon-button" onClick={()=>remove(it.id)} aria-label="刪除"><Trash2 size={15}/></button></div></div>)}{home&&items.length>0&&lodgingRow('end')}</div>}
+    </div><form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD A STOP</div><h3>新增行程</h3><label>時間<select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['上午','中午','下午','晚上','全天','自訂時間'].map(x=><option key={x}>{x}</option>)}</select></label><label>景點／活動<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="想去的地方..." required/></label><label>區域<input value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="例如：淺草"/></label><label>備註<textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder="備註…"/></label><button className="primary-btn"><Plus size={16}/> 加入行程</button></form></div>
   </>;
 }
 function Weather() {
@@ -668,11 +668,11 @@ function Weather() {
   useEffect(()=>{refresh()},[])
   const fmt=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`
   const code=c=>c===0?'晴朗':c<=3?'多雲':c<=48?'霧':c<=67?'雨':c<=77?'降雪':c<=82?'陣雨':'雷雨'
-  return <><PageHeading eyebrow="FUJI WEATHER WATCH" title="富士山天氣" desc="追蹤河口湖周邊天氣，出發前再確認雲量與能見度。 " extra={<button className="outline-btn" onClick={refresh}><RefreshCw size={15}/> 更新預報</button>}/>
-    <div className="weather-note"><Sparkles size={18}/><div><b>拍攝小目標：看見完整的富士山 ♡</b><p>目前資料來自河口湖座標附近的 Open-Meteo。預報只涵蓋近期天數，距離 2027/01/20 太遠時不會有可靠逐日預報。</p></div></div>
-    {loading&&<div className="panel empty-state">正在取得河口湖天氣…</div>}{error&&<div className="panel error-box">{error}。請稍後再試。</div>}
-    {result&&<><div className="weather-summary panel"><div><div className="eyebrow">KAWAGUCHIKO · YAMANASHI</div><h2>河口湖天氣預報</h2><p>座標約 35.50°N, 138.77°E</p></div><CloudSun size={48}/></div><div className="weather-grid">{result.time.map((d,i)=><div className={`weather-day ${d==='2027-01-20'?'focus-day':''}`} key={d}><small>{fmt(d)}</small><b>{code(result.weather_code[i])}</b><span>{Math.round(result.temperature_2m_max[i])}° / {Math.round(result.temperature_2m_min[i])}°</span><small>降雨 {result.precipitation_probability_max?.[i]??'—'}%</small><small>降雪 {result.snowfall_sum?.[i]??0} cm</small></div>)}</div></>}
-    <p className="fine-print">提醒：天氣預報不等於富士山能見度。山頂是否被雲遮住，仍需搭配即時攝影機、雲量與當地觀測判斷。長期日期請在出發前 7～10 天及前 1～3 天重新確認。</p>
+  return <><PageHeading eyebrow="FUJI WEATHER WATCH" title="天氣" desc="出發前再看一次。" extra={<button className="outline-btn" onClick={refresh}><RefreshCw size={15}/> 更新預報</button>}/>
+    <div className="weather-note"><Sparkles size={18}/><div><b>目標：看見完整富士山</b><p>資料：Open-Meteo（河口湖）。太遠的日期不準。</p></div></div>
+    {loading&&<div className="panel empty-state">載入中…</div>}{error&&<div className="panel error-box">{error}。請稍後再試。</div>}
+    {result&&<><div className="weather-summary panel"><div><div className="eyebrow">KAWAGUCHIKO · YAMANASHI</div><h2>河口湖</h2><p>座標約 35.50°N, 138.77°E</p></div><CloudSun size={48}/></div><div className="weather-grid">{result.time.map((d,i)=><div className={`weather-day ${d==='2027-01-20'?'focus-day':''}`} key={d}><small>{fmt(d)}</small><b>{code(result.weather_code[i])}</b><span>{Math.round(result.temperature_2m_max[i])}° / {Math.round(result.temperature_2m_min[i])}°</span><small>降雨 {result.precipitation_probability_max?.[i]??'—'}%</small><small>降雪 {result.snowfall_sum?.[i]??0} cm</small></div>)}</div></>}
+    <p className="fine-print">預報 ≠ 能見度。出發前 1–3 天再確認。</p>
   </>;
 }
 
@@ -740,7 +740,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
       // 攻略不用投票，直接統整進收藏備忘
       const current=tripRef.current
       updateRef.current({...current,notes:[guideNoteFromLink(item,`guide-${item.id}`,item.created),...(current.notes||[])]})
-      notify?.('已收進收藏備忘 ♡')
+      notify?.('已收進備忘')
     }else{
       update({...trip,links:[item,...links]})
     }
@@ -753,7 +753,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
     const count=(current.links||[]).filter(x=>ids?ids.includes(x.id):isGuideLink(x)).length
     if(!count)return
     updateRef.current(moveGuidesToNotes(current,ids))
-    notify?.(count===1?'已把這則攻略收進收藏備忘 ♡':`已把 ${count} 則攻略收進收藏備忘 ♡`)
+    notify?.(count===1?'已收進備忘':`已收進備忘（${count} 則）`)
   }
   function onUrlChange(value){
     setUrl(value)
@@ -762,21 +762,21 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
   }
   function onUrlPaste(e){
     const pasted=e.clipboardData?.getData('text')?.trim()||''
-    if(/^https?:\/\//i.test(pasted))setPreview(prev=>({...prev,status:'hint',message:'連結貼上了 ♡ 按「自動抓取」可以試著帶入標題、說明和縮圖。'}))
+    if(/^https?:\/\//i.test(pasted))setPreview(prev=>({...prev,status:'hint',message:'按「自動抓取」帶入標題和圖片。'}))
   }
   async function fetchPreview(){
     const target=url.trim()
     if(!target||preview.status==='loading')return
-    setPreview(prev=>({...prev,status:'loading',message:'正在抓取標題和縮圖…'}))
+    setPreview(prev=>({...prev,status:'loading',message:'抓取中…'}))
     try{
       const r=await fetch('/api/link-preview',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:target})})
       const contentType=r.headers.get('content-type')||''
       if(!contentType.includes('application/json')){
         // 本機 vite dev 沒有 /api，SPA fallback 會回 index.html
-        throw new Error('本機開發模式沒有自動抓取功能，部署到 Vercel 後就可以用了。現在先手動填標題和備註就好。')
+        throw new Error('本機模式不能自動抓取，請手動填。')
       }
       const data=await r.json().catch(()=>null)
-      if(!data?.ok)throw new Error(data?.message||'自動抓取失敗，請手動填標題和備註就好。')
+      if(!data?.ok)throw new Error(data?.message||'抓不到，請手動填。')
       // 只填使用者還沒手動填的欄位；之前自動帶入的值可以被新結果取代
       const kept=[]
       let nextTitle=title,nextNote=note
@@ -790,9 +790,9 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
       }
       setTitle(nextTitle);setNote(nextNote)
       setPreview({status:'success',image:data.image||'',siteName:data.siteName||'',forUrl:target,autoTitle:data.title||'',autoNote:data.description||'',
-        message:`抓到了${data.siteName?`（${data.siteName}）`:''} ♡ 檢查一下標題和備註，選好分類就能收進情報箱。${kept.length?`你手動填的${kept.join('和')}沒有被覆蓋。`:''}`})
+        message:`抓到了${data.siteName?`（${data.siteName}）`:''}，檢查後收進去。${kept.length?`手填的${kept.join('和')}保留。`:''}`})
     }catch(err){
-      setPreview(prev=>({...prev,status:'error',image:'',siteName:'',forUrl:'',message:err.message||'自動抓取失敗，請手動填標題和備註就好。'}))
+      setPreview(prev=>({...prev,status:'error',image:'',siteName:'',forUrl:'',message:err.message||'抓不到，請手動填。'}))
     }
   }
   function del(id){update(withDeletedSeedIds({...trip,links:links.filter(x=>x.id!==id)},id))}
@@ -836,25 +836,25 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
     const time=timeChoice[link.id]||defaultTimeForCategory(link.category)
     update(addLinkToItinerary(trip,link,{date,time,id:uid(),memberIds,dates,tripId:trip.id}))
   }
-  return <><PageHeading eyebrow="COLLECT INSPIRATION" title="情報收集箱" desc={`先把想去的地方放在這裡。${memberIds.length} 位成員都按喜歡後，按「加入行程」就會自動排進每日行程。`}/>
-    {canImport&&<div className="import-row"><button type="button" className="outline-btn import-open-btn" onClick={()=>setImportOpen(true)}><Upload size={14}/> 匯入整理結果</button><small>把研究整理好的 JSON 貼進來，一次新增情報卡與備忘（管理員限定）</small></div>}
+  return <><PageHeading eyebrow="COLLECT INSPIRATION" title="收集箱" desc={`${memberIds.length} 人都喜歡，就能加入行程。`}/>
+    {canImport&&<div className="import-row"><button type="button" className="outline-btn import-open-btn" onClick={()=>setImportOpen(true)}><Upload size={14}/> 匯入整理結果</button><small>管理員限定</small></div>}
     {!userId
-      ?<div className="like-lock-note panel"><Lock size={16}/><span>請先用 Google 登入，登入建好檔案、被同意加入後，就能按愛心了。</span></div>
+      ?<div className="like-lock-note panel"><Lock size={16}/><span>登入並加入後，才能按愛心。</span></div>
       :!isMember
-        ?<div className="like-lock-note panel"><Lock size={16}/><span>你還不是這個行程的成員，等管理員在「成員權限」同意你加入後，就能按喜歡了。</span></div>
+        ?<div className="like-lock-note panel"><Lock size={16}/><span>等管理員同意加入後，才能按愛心。</span></div>
         :memberIds.length<=1
-          ?<div className="like-lock-note panel"><Heart size={16}/><span>目前只有你一位成員。邀請朋友登入、在「成員權限」同意她們加入後，愛心會變成大家都喜歡才算通過喔。</span></div>
+          ?<div className="like-lock-note panel"><Heart size={16}/><span>目前只有你。朋友加入後，大家都喜歡才算通過。</span></div>
           :null}
     {isMember&&guideLinks.length>0&&<div className="guide-banner panel">
       <BookOpen size={20}/>
-      <span>有 {guideLinks.length} 則攻略型情報（攻略／教學／地圖這類參考資料），不用投票，要直接收進收藏備忘嗎？</span>
+      <span>{guideLinks.length} 則攻略，不用投票，收進備忘？</span>
       <button type="button" className="primary-btn" onClick={()=>moveGuides(null)}><BookmarkPlus size={15}/> 全部移過去</button>
     </div>}
-    <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>分享一個旅行情報</h3>
+    <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>新增情報</h3>
       <div className="form-row url-row"><input type="url" required value={url} onChange={e=>onUrlChange(e.target.value)} onPaste={onUrlPaste} placeholder="貼上網址 https://..."/><button type="button" className="outline-btn fetch-btn" onClick={fetchPreview} disabled={!url.trim()||preview.status==='loading'}><Sparkles size={14}/> {preview.status==='loading'?'抓取中…':'自動抓取'}</button><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類">{linkCategories.map(x=><option key={x}>{x}</option>)}</select></div>
       {preview.status!=='idle'&&<div className={`preview-status ${preview.status}`} role="status">{preview.image&&preview.forUrl===url.trim()&&<img className="preview-thumb" src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>}<p>{preview.message}</p></div>}
-      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填，可自動抓取）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="補充你看到的重點、想去的原因或貼文內容..."/><div className="form-foot"><small>貼上連結後按「自動抓取」，會試著帶入公開網頁的標題、說明和縮圖。Instagram／Threads 可能因登入限制抓不到，那就手動填，連結一樣收得進來。</small><button className="primary-btn"><Plus size={16}/> {category==='攻略'?'收進收藏備忘':'收進情報箱'}</button></div></form>
-    <div className="section-title"><div><div className="eyebrow">SAVED LINKS</div><h2>大家分享的情報</h2></div><span className="muted">{shown.length} / {links.length} LINKS</span></div>
+      <div className="form-row"><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="標題（選填）"/><input value={area} onChange={e=>setArea(e.target.value)} placeholder="區域（選填）"/></div><div className="form-row"><label className="inline-label">分享者<select value={by} onChange={e=>setBy(e.target.value)}>{memberIds.map(id=>{const label=displayName(profiles[id],'成員');return <option key={id} value={label}>{label}{id===userId?'（你）':''}</option>})}</select></label><span/></div><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="備註…"/><div className="form-foot"><small>IG／Threads 可能抓不到，手填也可以。</small><button className="primary-btn"><Plus size={16}/> {category==='攻略'?'收進備忘':'收進收集箱'}</button></div></form>
+    <div className="section-title"><div><div className="eyebrow">SAVED LINKS</div><h2>情報</h2></div><span className="muted">{shown.length} / {links.length} LINKS</span></div>
     <div className="filter-chips">{['全部',...linkCategories].map(c=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}{c!=='全部'&&<span>{links.filter(x=>x.category===c).length}</span>}</button>)}</div>
     <div className="saved-list">{shown.map(x=>{
       const progress=likeProgress(x,memberIds,memberUsers)
@@ -870,7 +870,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
         <div className="spot-hero">
           {showImage
             ?<img className="spot-hero-img" src={x.image} alt={x.title||'景點圖片'} loading="lazy" referrerPolicy="no-referrer" onError={()=>setBrokenImages(prev=>({...prev,[x.id]:true}))}/>
-            :<div className="spot-hero-placeholder"><CatIcon size={54}/><span>{(x.title||'♡').slice(0,1)}</span>{fetchingImages[x.id]&&<small>正在找這間的圖片…</small>}</div>}
+            :<div className="spot-hero-placeholder"><CatIcon size={54}/><span>{(x.title||'♡').slice(0,1)}</span>{fetchingImages[x.id]&&<small>找圖片中…</small>}</div>}
           <div className="spot-hero-tags"><span className="tag">{x.category||'其他'}</span>{x.area&&<span className="tag area-tag">{x.area}</span>}</div>
           {showImage&&x.imageSource&&<span className="spot-image-source">圖片：{x.imageSource}</span>}
           <button className="icon-button spot-delete" onClick={()=>del(x.id)} aria-label="刪除"><Trash2 size={15}/></button>
@@ -878,32 +878,32 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
         <div className="saved-body">
         <a className="spot-title" href={x.url} target="_blank" rel="noreferrer">{x.title||x.url}<ExternalLink size={14}/></a>
         {formatRating(x)&&<p className="spot-rating">{formatRating(x)}</p>}
-        {x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'分享者待確認'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
+        {x.address&&<p className="item-address">{x.address}</p>}{x.note&&<p>{x.note}</p>}<small>{x.siteName?`${x.siteName} · `:''}{x.by||'—'}{x.created?` · ${new Date(x.created).toLocaleDateString('zh-TW')}`:''}</small>
         {multi.length>=2&&<button type="button" className="split-banner" onClick={()=>openSplit(x)} disabled={!isMember}>
-          <Sparkles size={16}/><span>這支影片有 {multi.length} 間店，拆成 {multi.length} 張卡片各自投票</span><span className="split-banner-cta">拆分</span>
+          <Sparkles size={16}/><span>這支有 {multi.length} 間，拆成 {multi.length} 張？</span><span className="split-banner-cta">拆分</span>
         </button>}
         <div className={`like-zone${ready?' ready':''}`}>
           <div className="like-main-row">
             <button type="button" disabled={!isMember}
               className={`big-like-btn${iLiked?' liked':''}${isMember?'':' locked'}`}
               onClick={()=>toggle(x)} aria-pressed={iLiked}
-              title={isMember?(iLiked?'取消你的喜歡':'按喜歡'):'登入並成為成員後才能按'}
+              title={isMember?(iLiked?'取消喜歡':'按喜歡'):'加入後才能按'}
               aria-label={iLiked?'已喜歡，點一下取消':'按喜歡'}>
               <Heart size={34} className="like-heart-icon" fill={iLiked?'currentColor':'none'} strokeWidth={2.4}/>
               <span>{iLiked?'你喜歡':'喜歡'}</span>
             </button>
             <div className="like-summary">
               <span className="like-hearts" aria-hidden="true">{memberIds.map((id,i)=><Heart key={id} size={24} className={i<count?'filled':''} fill={i<count?'currentColor':'none'} strokeWidth={2.4}/>)}</span>
-              <span className="like-count">{ready?(total<=1?'你喜歡了，可以加入行程 ♡':'全員都喜歡！可以加入行程了 ♡'):`${count}/${total} 人喜歡${count>0?`，還差 ${total-count} 人`:''}`}</span>
+              <span className="like-count">{ready?(total<=1?'可以加入行程':'全員喜歡！'):`${count}/${total} 人喜歡${count>0?`，還差 ${total-count} 人`:''}`}</span>
             </div>
           </div>
           {(likerIds.length>0||legacyNames.length>0)&&<div className="liker-chips">
             {likerIds.map(id=><span className="liker-chip" key={id}><Avatar profile={profiles[id]} size={24}/>{displayName(profiles[id],'成員')}{id===userId?'（你）':''}</span>)}
-            {legacyNames.map(name=><span className="liker-chip legacy" key={name} title="舊紀錄，對應不到帳號，不計入全員判斷">{name}（舊紀錄）</span>)}
+            {legacyNames.map(name=><span className="liker-chip legacy" key={name} title="舊紀錄，不計入">{name}（舊紀錄）</span>)}
           </div>}
         </div>
         <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a>
-          {isMember&&isGuideLink(x)&&<button type="button" className="mini-btn guide-move-btn" onClick={()=>moveGuides([x.id])}><BookmarkPlus size={12}/> 移到收藏備忘</button>}
+          {isMember&&isGuideLink(x)&&<button type="button" className="mini-btn guide-move-btn" onClick={()=>moveGuides([x.id])}><BookmarkPlus size={12}/> 移至備忘</button>}
           {isMember&&<><button type="button" className="mini-btn" onClick={()=>{setImageEditId(imageEditId===x.id?null:x.id);setImageUrlDraft('')}}><ImagePlus size={12}/> 換圖片</button>
           <button type="button" className="mini-btn" disabled={fetchingImages[x.id]} onClick={()=>{setBrokenImages(prev=>({...prev,[x.id]:false}));patchLink(x.id,{image:'',imageSource:'',imageTried:false});fetchImageFor({...x,image:'',imageTried:false},true)}}><RefreshCw size={12}/> {fetchingImages[x.id]?'抓圖中…':'重新抓圖'}</button>
           {multi.length<2&&<button type="button" className="mini-btn" onClick={()=>openSplit(x)}><Copy size={12}/> 拆分</button>}</>}
@@ -917,17 +917,17 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
           <label>日期<select value={dateChoice[x.id]||defaultDateForLink(x,{id:trip.id,dates})} onChange={e=>setDateChoice({...dateChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{dates.map(d=><option key={d} value={d}>{shortDate(d)}（{weekdayOf(d)}）</option>)}</select></label>
           <label>時間<select value={timeChoice[x.id]||defaultTimeForCategory(x.category)} onChange={e=>setTimeChoice({...timeChoice,[x.id]:e.target.value})} disabled={!!addedDate}>{['上午','中午','下午','晚上','全天'].map(t=><option key={t}>{t}</option>)}</select></label>
           {addedDate
-            ?<button type="button" className="primary-btn added-btn" disabled><CheckCircle2 size={15}/> 已加入 {shortDate(addedDate)} 行程</button>
-            :<button type="button" className="primary-btn" disabled={!ready} onClick={()=>addToItinerary(x)}><Plus size={15}/> {ready?'加入行程':`加入行程（還差 ${total-count} 人喜歡）`}</button>}
+            ?<button type="button" className="primary-btn added-btn" disabled><CheckCircle2 size={15}/> 已加入 {shortDate(addedDate)}</button>
+            :<button type="button" className="primary-btn" disabled={!ready} onClick={()=>addToItinerary(x)}><Plus size={15}/> {ready?'加入行程':`還差 ${total-count} 人`}</button>}
         </div>
       </div></div>
-    })}{!shown.length&&<div className="empty-state panel">{links.length?'這個分類還沒有情報。':'還沒有情報，看到喜歡的連結就丟進來吧 ♡'}</div>}</div>
+    })}{!shown.length&&<div className="empty-state panel">{links.length?'這類還沒有。':'還沒有情報，貼連結進來吧。'}</div>}</div>
     {splitState&&<div className="modal-scrim" onClick={()=>setSplitState(null)}>
       <div className="modal panel split-modal" onClick={e=>e.stopPropagation()} role="dialog" aria-label="拆分合輯">
         <div className="panel-head"><div><div className="eyebrow">SPLIT PLACES</div><h3>拆成多張卡片</h3></div><button type="button" className="icon-button" onClick={()=>setSplitState(null)} aria-label="關閉"><X size={17}/></button></div>
-        <p className="form-hint">每行一間店，格式「店名｜地址」。自動解析可能漏掉影片裡的店（例如標題寫六間、地址只列四間），可以在這裡補上或刪掉不要的。拆完每間各自投票、各自找圖片，原合輯卡會被取代。</p>
+        <p className="form-hint">每行一間：「店名｜地址」。可補漏、刪不要的。</p>
         <textarea className="split-textarea" value={splitState.text} onChange={e=>setSplitState({...splitState,text:e.target.value})} rows={7} aria-label="拆分清單"/>
-        <p className="form-hint">將拆成 {textToRows(splitState.text).length} 張卡片{textToRows(splitState.text).length<2?'（至少要 2 間才能拆）':''}</p>
+        <p className="form-hint">拆成 {textToRows(splitState.text).length} 張{textToRows(splitState.text).length<2?'（至少 2 間）':''}</p>
         <div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setSplitState(null)}>取消</button>
         <button type="button" className="primary-btn" disabled={textToRows(splitState.text).length<2} onClick={confirmSplit}><Sparkles size={15}/> 確認拆分</button></div>
       </div>
@@ -939,7 +939,7 @@ function Inbox({trip,update,dates,showBig,userId,memberIds=[],profiles={},notify
         if(!result.ok)return result.error
         updateRef.current(result.trip)
         const s=result.summary
-        notify?.(`匯入完成：新增 ${s.addedCards} 張情報卡、取代 ${s.replacedCards} 張原卡、新增 ${s.addedNotes} 則備忘 ♡`)
+        notify?.(`匯入完成：+${s.addedCards} 卡、取代 ${s.replacedCards}、+${s.addedNotes} 備忘`)
         setImportOpen(false)
         return ''
       }}/>}
@@ -961,7 +961,7 @@ function ImportModal({trip,onClose,onImport}) {
         if(!r.ok||!j?.ok) throw new Error('fetch_failed')
         raw=j.text
       }
-      catch{ setParsed(null); setError('這個網址抓不到內容，請確認連結，或直接貼 JSON 全文。'); return }
+      catch{ setParsed(null); setError('網址抓不到，改貼 JSON 全文。'); return }
     }
     const result=parseImportBatch(raw)
     if(!result.ok){ setParsed(null); setError(result.error); return }
@@ -977,13 +977,13 @@ function ImportModal({trip,onClose,onImport}) {
   return <div className="modal-scrim" onClick={onClose}>
     <div className="modal panel import-modal" onClick={e=>e.stopPropagation()} role="dialog" aria-label="匯入整理結果">
       <div className="panel-head"><div><div className="eyebrow">IMPORT</div><h3>匯入整理結果</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
-      <p className="form-hint">把整理好的 JSON 整段貼進來（或貼 JSON 檔案的網址），先解析預覽確認內容，再按確認匯入。情報卡會進收集箱重新投票（愛心清空），被取代的原卡會移除，備忘進收藏備忘；同一批（相同 importId）只能匯入一次。</p>
+      <p className="form-hint">貼 JSON 或網址 → 預覽 → 匯入。同一批只能匯一次。</p>
       <textarea className="split-textarea import-textarea" value={text} onChange={e=>onTextChange(e.target.value)} rows={8} placeholder={'{"importId":"2026-12-30-...","cards":[...],"notes":[...]}'} aria-label="整理結果 JSON"/>
       {error&&<p className="form-error import-error" role="alert">{error}</p>}
       {preview&&(preview.alreadyImported
-        ?<p className="form-error import-error" role="alert">這批整理結果（{preview.importId}）已經匯入過了，不會重複匯入。如果內容有更新，請換一個新的 importId 再匯入。</p>
+        ?<p className="form-error import-error" role="alert">這批（{preview.importId}）已匯入過。內容更新請換 importId。</p>
         :<div className="import-preview">
-          <p className="import-summary">新增 {preview.addCards.length} 張情報卡、取代 {preview.replaced.length} 張原卡、新增 {preview.addNotes.length} 則備忘{(preview.skippedCards.length||preview.skippedNotes.length)?`（${preview.skippedCards.length+preview.skippedNotes.length} 個 id 已存在，將跳過）`:''}</p>
+          <p className="import-summary">+{preview.addCards.length} 卡、取代 {preview.replaced.length}、+{preview.addNotes.length} 備忘{(preview.skippedCards.length||preview.skippedNotes.length)?`（跳過 ${preview.skippedCards.length+preview.skippedNotes.length} 個已存在）`:''}</p>
           <ul className="import-list">
             {preview.addCards.map(c=><li key={c.id}><span className="tag">{c.category||'其他'}</span>{c.title}{formatRating(c)?<span className="spot-rating inline">{formatRating(c)}</span>:null}</li>)}
             {preview.replaced.map(c=><li key={`replaced-${c.id}`} className="import-replaced"><span className="tag">取代</span>{c.title||c.id}</li>)}
@@ -1046,19 +1046,19 @@ function Expenses({trip,update,memberIds=[],profiles={},userId}) {
     return transfers
   },[list,people.map(p=>p.key).join(','),rate])
   const isTokyo=trip.id===TOKYO_TRIP_ID
-  return <><PageHeading eyebrow="TRIP BUDGET" title="旅費記帳" desc="日圓和台幣都能記，結算統一換算成台幣，誰先付款、怎麼分攤都清楚。"/>
-    <div className="expense-total panel"><div><div className="eyebrow">TOTAL EXPENSES</div><small>目前記錄總額（換算台幣）</small><strong>{formatTWD(totalTWD)}</strong>{totalJPY>0&&<small>其中日圓支出 {formatJPY(totalJPY)}，匯率 1 JPY = {rate} TWD</small>}</div><Wallet size={38}/></div>
+  return <><PageHeading eyebrow="TRIP BUDGET" title="記帳" desc="日圓、台幣都能記，結算換台幣。"/>
+    <div className="expense-total panel"><div><div className="eyebrow">TOTAL EXPENSES</div><small>總額（台幣）</small><strong>{formatTWD(totalTWD)}</strong>{totalJPY>0&&<small>日圓 {formatJPY(totalJPY)} · 匯率 {rate}</small>}</div><Wallet size={38}/></div>
     <div className="expense-layout"><div>
-    <form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD EXPENSE</div><h3>新增一筆支出</h3><label>項目<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：晚餐"/></label>
+    <form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD EXPENSE</div><h3>新增支出</h3><label>項目<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：晚餐"/></label>
       <div className="form-row amount-row"><label>金額<input required type="number" min="1" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0"/></label>
       <label>幣別<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="JPY">日圓 ¥</option><option value="TWD">台幣 NT$</option></select></label></div>
       {form.amount>0&&<p className="form-hint">約 {formatTWD(expenseTWD(form,rate))}</p>}
       <label>付款人<select value={form.payer} onChange={e=>setForm({...form,payer:e.target.value})}>{memberIds.map(id=><option key={id} value={id}>{displayName(profiles[id],'成員')}{id===userId?'（你）':''}</option>)}</select></label><label>分攤成員<div className="check-row">{memberIds.map(id=><label className="check" key={id}><input type="checkbox" checked={form.split.includes(id)} onChange={e=>setForm({...form,split:e.target.checked?[...form.split,id]:form.split.filter(y=>y!==id)})}/><Avatar profile={profiles[id]} size={22}/>{displayName(profiles[id],'成員')}</label>)}</div></label><label>日期<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><button className="primary-btn"><Plus size={16}/> 新增支出</button></form>
     <div className="panel rate-panel"><div className="eyebrow">EXCHANGE RATE</div><h3>匯率設定</h3>
       <label className="rate-row">1 日圓 = <input type="number" step="0.001" min="0.001" value={rateInput} onChange={e=>setRateInput(e.target.value)} onBlur={saveRate} aria-label="匯率"/> 台幣</label>
-      <p className="form-hint">改完離開欄位就會儲存，總額與結算會用新匯率重算。</p></div>
+      <p className="form-hint">改完自動儲存。</p></div>
     </div>
-    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>最終結算建議（台幣）</h3>{!list.length?<p className="settlement-empty">還沒有支出紀錄，記帳後這裡會算出誰要付給誰多少。{isTokyo?'富士山 KKday NT$1,604 可以用台幣幣別直接記入。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">大家已結清，不用再互相付款 ♡</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate)}{expenseCurrency(x)==='JPY'&&<small className="txn-twd">≈ {formatTWD(expenseTWD(x,rate))}</small>}</strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒有支出紀錄。</div>}</div></div></div>
+    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>結算（台幣）</h3>{!list.length?<p className="settlement-empty">還沒記帳。{isTokyo?'KKday NT$1,604 可用台幣記。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">已結清。</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate)}{expenseCurrency(x)==='JPY'&&<small className="txn-twd">≈ {formatTWD(expenseTWD(x,rate))}</small>}</strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒記帳。</div>}</div></div></div>
   </>;
 }
 function Notes({trip,update}) {
@@ -1072,8 +1072,8 @@ function Notes({trip,update}) {
   const shown=filter==='攻略'?guides:filter==='超商'?convenience:filter==='備忘'?memos:notes
   function add(e){e.preventDefault();if(!text.trim())return;update({...trip,notes:[{id:uid(),text,created:new Date().toISOString()},...notes]});setText('')}
   function del(id){const target=notes.find(x=>x.id===id);update(withDeletedSeedIds({...trip,notes:notes.filter(x=>x.id!==id)},[id,target?.sourceLinkId]))}
-  return <><PageHeading eyebrow="LITTLE REMINDERS" title="收藏備忘" desc="攻略型情報統整在這裡隨時查，購物清單、提醒和臨時想到的小事也放這裡。"/>
-    <form className="panel note-form" onSubmit={add}><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="例如：記得帶護照、想買的藥妝、餐廳預約資訊..." required/><button className="primary-btn"><Plus size={16}/> 新增備忘</button></form>
+  return <><PageHeading eyebrow="LITTLE REMINDERS" title="備忘" desc="攻略、超商清單、備忘。"/>
+    <form className="panel note-form" onSubmit={add}><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="寫備忘…" required/><button className="primary-btn"><Plus size={16}/> 新增備忘</button></form>
     <div className="filter-chips">{[['全部',notes.length],['攻略',guides.length],['超商',convenience.length],['備忘',memos.length]].map(([c,count])=><button key={c} type="button" className={filter===c?'filter-chip active':'filter-chip'} onClick={()=>setFilter(c)}>{c}<span>{count}</span></button>)}</div>
     <div className="notes-grid">{shown.map(n=>{
       if(!isGuideNote(n)&&!isConvenienceNote(n))
@@ -1102,7 +1102,7 @@ function Notes({trip,update}) {
         <button className="icon-button guide-note-delete" onClick={()=>del(n.id)} aria-label={`刪除${chipLabel}`}><Trash2 size={14}/></button>
       </div>
     })}
-      {!shown.length&&<div className="empty-state panel">{filter==='攻略'?'還沒有攻略。收集箱裡的攻略型情報移過來後會放在這裡。':filter==='超商'?'還沒有超商必買清單。匯入整理結果後，超商卡會放在這裡。':filter==='備忘'?'還沒有備忘，先把想到的事情記下來吧。':'還沒有收藏，攻略、超商清單和備忘都會放在這裡。'}</div>}
+      {!shown.length&&<div className="empty-state panel">{filter==='攻略'?'還沒有攻略。':filter==='超商'?'還沒有超商清單。':filter==='備忘'?'還沒有備忘。':'還沒有收藏。'}</div>}
     </div>
   </>;
 }

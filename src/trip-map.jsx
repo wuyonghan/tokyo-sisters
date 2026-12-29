@@ -129,7 +129,7 @@ export function TripMap({ trip, update, dates, showBig }) {
     if (home && homeCoord) {
       const marker = L.marker([homeCoord.lat, homeCoord.lng], { icon: homePinIcon(selectedRef.current === LODGING_ID), zIndexOffset: 900 })
         .addTo(layer)
-        .bindPopup(`<b>${escapeHtml(home.title)}</b>${home.address ? `<br/>${escapeHtml(home.address)}` : ''}<br/>每天從這裡出發、回這裡休息`)
+        .bindPopup(`<b>${escapeHtml(home.title)}</b>${home.address ? `<br/>${escapeHtml(home.address)}` : ''}`)
       marker.on('click', () => {
         setSelectedId(LODGING_ID)
         cardRefs.current.get(LODGING_ID)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -214,19 +214,19 @@ export function TripMap({ trip, update, dates, showBig }) {
     setSortMsg('')
   }
   function sortByRoute() {
-    if (located.length < 2) { setSortMsg('至少要有兩個已定位的站，才能順路排序。'); return }
+    if (located.length < 2) { setSortMsg('至少 2 站已定位才能排序。'); return }
     saveDay(nearestNeighborOrder(items, homeCoord))
     setSortMsg(unlocated.length
-      ? `排好了 ♡ 還沒定位的 ${unlocated.length} 站先放在最後，定位後可以再排一次。`
+      ? `排好了。未定位 ${unlocated.length} 站放最後。`
       : homeCoord
-        ? '排好了 ♡ 從住宿出發，依最近的順序走，最後回住宿。'
-        : '排好了 ♡ 以第一站為起點，依最近的順序走。')
+        ? '排好了：住宿出發，順路走。'
+        : '排好了：第一站出發，順路走。')
   }
 
   // 自動定位：只在使用者按按鈕時，逐筆間隔查詢 Nominatim（禮貌使用）
   async function autoLocate() {
     if (locating || !unlocated.length) return
-    setLocating(true); setLocateMsg('正在查詢座標…')
+    setLocating(true); setLocateMsg('查詢中…')
     let found = 0
     const updates = {}
     for (const { it } of unlocated) {
@@ -242,16 +242,16 @@ export function TripMap({ trip, update, dates, showBig }) {
       saveDay((trip.itinerary?.[date] || []).map(x => updates[x.id] ? { ...x, ...updates[x.id] } : x))
     }
     setLocateMsg(found
-      ? `定位好了 ${found} 個 ♡${found < unlocated.length ? `，還有 ${unlocated.length - found} 個查不到，可以在下方手動貼座標或 Google Maps 連結。` : ''}`
-      : '這次都查不到地址，可以在下方手動貼座標或 Google Maps 連結。')
+      ? `定位好 ${found} 個${found < unlocated.length ? `，${unlocated.length - found} 個查不到，手動貼座標。` : ''}`
+      : '都查不到，手動貼座標。')
     setLocating(false)
   }
   function applyManual(item) {
     const coord = parseCoordinates(manual[item.id])
-    if (!coord) { setLocateMsg('看不懂這個座標，貼「35.68, 139.76」或 Google Maps 連結都可以。'); return }
+    if (!coord) { setLocateMsg('看不懂，貼「35.68, 139.76」或 Maps 連結。'); return }
     saveCoord(item.id, coord)
     setManual({ ...manual, [item.id]: '' })
-    setLocateMsg('座標存好了 ♡')
+    setLocateMsg('已存座標')
   }
 
   const groups = useMemo(() => {
@@ -272,8 +272,8 @@ export function TripMap({ trip, update, dates, showBig }) {
       <span className="map-leg-line"/>
       {leg
         ? <span className="map-leg-info">{formatKm(leg.km)} · <Footprints size={12}/> 步行約 {leg.walkMin} 分 · <TrainFront size={12}/> 大眾運輸約 {leg.transitMin} 分</span>
-        : <span className="map-leg-info">尚未定位，無法估算距離</span>}
-      <a className="maps-link" href={transitDirectionsUrl(from, to)} target="_blank" rel="noreferrer">查電車路線 <ExternalLink size={11}/></a>
+        : <span className="map-leg-info">未定位</span>}
+      <a className="maps-link" href={transitDirectionsUrl(from, to)} target="_blank" rel="noreferrer">電車 <ExternalLink size={11}/></a>
     </div>
   }
   // 住宿卡（出發/回住宿）：不參與拖拉排序
@@ -296,7 +296,7 @@ export function TripMap({ trip, update, dates, showBig }) {
   )
 
   return <>
-    <div className="page-heading"><div><div className="eyebrow">OUR PINNED PLACES <span className="heading-hearts">♡ ✦ ♡</span></div><h1>景點地圖</h1><p>選一天，地圖和行程清單一起看；點卡片地圖會跳過去，拖拉可以換順序。</p></div></div>
+    <div className="page-heading"><div><div className="eyebrow">OUR PINNED PLACES <span className="heading-hearts">♡ ✦ ♡</span></div><h1>地圖</h1><p>點卡片看位置，拖拉換順序。</p></div></div>
     <LodgingSettings trip={trip} update={update} showBig={showBig}/>
     <div className="date-strip" style={{ gridTemplateColumns: `repeat(${Math.min(dates.length, 8)},1fr)` }}>
       {dates.map(d => <button key={d} onClick={() => { setDate(d); setSelectedId(null); setSortMsg('') }} className={date === d ? 'date-pill selected' : 'date-pill'}>
@@ -307,19 +307,19 @@ export function TripMap({ trip, update, dates, showBig }) {
     <div className="map-layout">
       <div className="trip-map-wrap panel">
         <div ref={mapRef} className="trip-map" aria-label="行程地圖"/>
-        {!items.length && !home && <p className="map-hint">這一天還沒有行程項目，先去每日行程或情報收集箱加入吧。</p>}
-        {!items.length && home && !homeCoord && <p className="map-hint">住宿還沒座標，在上方「編輯住宿」補上緯度經度，就會出現在地圖上。</p>}
-        {!!items.length && !located.length && !homeCoord && <p className="map-hint">這一天的項目還沒有座標，按下方「自動定位」就會出現在地圖上。</p>}
-        {routeCoords.length > 1 && <p className="map-hint">{routeLine ? '粉色實線是步行路線估算，搭電車請看清單裡的「查電車路線」。' : '粉色虛線連接各站順序。'}{homeCoord ? '橘色房子是住宿，每天從這裡出發、回來。' : ''}</p>}
+        {!items.length && !home && <p className="map-hint">這天沒行程，去收集箱加入吧。</p>}
+        {!items.length && home && !homeCoord && <p className="map-hint">住宿未定位，編輯住宿補座標。</p>}
+        {!!items.length && !located.length && !homeCoord && <p className="map-hint">還沒座標，按下方「自動定位」。</p>}
+        {routeCoords.length > 1 && <p className="map-hint">{routeLine ? '實線＝步行估算。' : '虛線＝站序。'}{homeCoord ? '橘色房子＝住宿。' : ''}</p>}
       </div>
 
       <div className="panel map-day-list">
         <div className="map-list-head">
-          <h3>{shortDate(date)} 的行程順序</h3>
+          <h3>{shortDate(date)} 順序</h3>
           {!!items.length && <button type="button" className="mini-btn" onClick={sortByRoute}><Route size={12}/> 順路排序</button>}
         </div>
         {sortMsg && <p className="form-hint">{sortMsg}</p>}
-        {!items.length && !home && <p className="form-hint">這一天還沒有安排。</p>}
+        {!items.length && !home && <p className="form-hint">這天沒安排。</p>}
         <div className="map-card-list">
           {homeCard('start')}
           {home && items.length > 0 && renderLeg(home, items[0])}
@@ -362,7 +362,7 @@ export function TripMap({ trip, update, dates, showBig }) {
           {home && items.length > 0 && renderLeg(items[items.length - 1], home)}
           {home && items.length > 0 && homeCard('end')}
         </div>
-        {!!items.length && <p className="form-hint">拖拉左邊把手或用上下箭頭換順序{home ? '（住宿固定在頭尾，不用拖）' : ''}；交通時間是估算，實際班次以查電車路線為準。</p>}
+        {!!items.length && <p className="form-hint">拖拉換順序。時間是估算。</p>}
       </div>
     </div>
 
@@ -375,7 +375,7 @@ export function TripMap({ trip, update, dates, showBig }) {
         <div className="unlocated-body"><b>{it.title}</b>{it.address && <small className="item-address">{it.address}</small>}
           <div className="manual-coord">
             <input value={manual[it.id] || ''} onChange={e => setManual({ ...manual, [it.id]: e.target.value })}
-              placeholder="貼座標或 Google Maps 連結" aria-label={`${it.title} 座標`}/>
+              placeholder="座標或 Maps 連結" aria-label={`${it.title} 座標`}/>
             <button className="outline-btn" onClick={() => applyManual(it)}>存座標</button>
           </div>
         </div>
@@ -390,8 +390,8 @@ export function TripMap({ trip, update, dates, showBig }) {
         <a className="maps-link" href={mapsSearchUrl(place)} target="_blank" rel="noreferrer">Google Maps <ExternalLink size={11}/></a>
         <button className="icon-button" title="刪除這個候選地點" aria-label="刪除候選地點" onClick={() => update(withDeletedSeedIds({ ...trip, places: (trip.places || []).filter(x => x.id !== place.id) }, place.id))}><Trash2 size={15}/></button>
       </div>)}</div></div>)}
-    {!totalPlaces && <div className="empty-state panel">這個行程還沒有候選地點，先去情報收集箱收藏吧。</div>}
-    <p className="fine-print"><Sparkles size={12}/> 地圖圖磚來自 OpenStreetMap，座標查詢使用 Nominatim，步行路線使用 OSRM；查不到的地址可以手動貼 Google Maps 連結補上。</p>
+    {!totalPlaces && <div className="empty-state panel">還沒有候選地點。</div>}
+    <p className="fine-print"><Sparkles size={12}/> 地圖：OpenStreetMap</p>
   </>
 }
 function escapeHtml(s) {
