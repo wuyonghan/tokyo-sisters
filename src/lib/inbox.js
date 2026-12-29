@@ -1,0 +1,107 @@
+// 情報收集箱流程（純函式，方便測試）
+// 情報先放在收集箱當候選；該行程的全部成員都按喜歡後，
+// 按「加入行程」自動排入每日行程。
+// 成員與日期皆可傳入（多行程通用）；未傳時預設東京行三人與 2027/1/19–1/26。
+import { MEMBERS } from './seed.js'
+
+export { MEMBERS }
+
+export const TRIP_DATES = [
+  '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22',
+  '2027-01-23', '2027-01-24', '2027-01-25', '2027-01-26'
+]
+
+// 依區域推建議日期（東京行專用對照；其他行程不套用）
+export function suggestedDateForArea(area = '') {
+  const text = String(area)
+  if (/澀谷|渋谷|惠比壽|恵比寿/.test(text)) return '2027-01-21'
+  if (/淺草|浅草|上野|押上/.test(text)) return '2027-01-22'
+  if (/原宿|表參道|表参道/.test(text)) return '2027-01-23'
+  if (/銀座|新宿|麻布|赤坂/.test(text)) return '2027-01-24'
+  if (/東京車站|東京駅|丸之內|丸の内|日比谷|池袋/.test(text)) return '2027-01-25'
+  return '2027-01-25'
+}
+
+// trip: { id, dates } 或直接傳 dates 陣列。東京 trip 才套用 suggestedDate/區域對照，
+// 其他行程預設第一天（使用者可在卡片上改日期）。
+export function defaultDateForLink(link, trip) {
+  const dates = Array.isArray(trip) ? trip : (trip?.dates || TRIP_DATES)
+  const isTokyo = !trip || Array.isArray(trip) || trip.id === 'tokyo-sisters-2027'
+  if (isTokyo) {
+    if (link?.suggestedDate && dates.includes(link.suggestedDate)) return link.suggestedDate
+    const byArea = suggestedDateForArea(link?.area)
+    if (dates.includes(byArea)) return byArea
+  } else if (link?.suggestedDate && dates.includes(link.suggestedDate)) {
+    return link.suggestedDate
+  }
+  return dates[0]
+}
+
+const TIME_BY_CATEGORY = {
+  '餐廳': '中午',
+  '甜點': '下午',
+  '景點': '上午',
+  '購物': '上午',
+  '體驗': '上午',
+  '交通': '上午',
+  '其他': '下午'
+}
+export function defaultTimeForCategory(category) {
+  return TIME_BY_CATEGORY[category] || '下午'
+}
+
+export function likeCount(link, members = MEMBERS) {
+  const likes = Array.isArray(link?.likes) ? link.likes : []
+  return members.filter(name => likes.includes(name)).length
+}
+
+// 全部成員都喜歡才可加入（成員數依行程而定）
+export function canAddToItinerary(link, members = MEMBERS) {
+  return members.length > 0 && likeCount(link, members) >= members.length
+}
+
+export function toggleLike(link, member) {
+  const likes = Array.isArray(link?.likes) ? link.likes : []
+  const next = likes.includes(member)
+    ? likes.filter(name => name !== member)
+    : [...likes, member]
+  return { ...link, likes: next }
+}
+
+// 已加入哪一天（以 itinerary 中是否存在 sourceLinkId 判斷；
+// 使用者在行程頁刪掉該 item 後，這裡自動回傳 null，收集箱恢復可加入）
+export function findAddedDate(itinerary, linkId) {
+  for (const [date, items] of Object.entries(itinerary || {})) {
+    if (Array.isArray(items) && items.some(item => item?.sourceLinkId === linkId)) return date
+  }
+  return null
+}
+
+// 把情報加入某個 trip 的行程。未全員喜歡或已加入時回傳原 trip（不重複加入）。
+// options: { date, time, id, members, dates, tripId }
+export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBERS, dates, tripId } = {}) {
+  if (!link || !canAddToItinerary(link, members)) return trip
+  if (findAddedDate(trip?.itinerary, link.id)) return trip
+  const validDates = Array.isArray(dates) && dates.length ? dates : TRIP_DATES
+  const targetDate = validDates.includes(date)
+    ? date
+    : defaultDateForLink(link, { id: tripId, dates: validDates })
+  const item = {
+    id: id || `from-link-${link.id}`,
+    time: time || defaultTimeForCategory(link.category),
+    title: link.title || link.url,
+    area: link.area || '',
+    address: link.address || '',
+    note: link.note || '',
+    link: link.url,
+    status: '候選',
+    sourceLinkId: link.id
+  }
+  return {
+    ...trip,
+    itinerary: {
+      ...(trip.itinerary || {}),
+      [targetDate]: [...((trip.itinerary || {})[targetDate] || []), item]
+    }
+  }
+}

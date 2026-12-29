@@ -1,0 +1,211 @@
+// 多行程資料模型 v2（純函式，方便測試）
+// payload = { version: 2, activeTripId, trips: [trip, ...] }
+// trip = { id, title, subtitle, destination, startDate, endDate, members,
+//          itinerary, links, places, expenses, notes, dayThemes, flightInfo? }
+// 舊 v1 payload（{ itinerary, links, places, expenses, notes }）自動遷移為
+// 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
+import { mergeSeed, MEMBERS } from './seed.js'
+
+export const TOKYO_TRIP_ID = 'tokyo-sisters-2027'
+export const MAX_TRIP_DAYS = 60
+
+export const tokyoDayThemes = {
+  '2027-01-19': { theme: '抵達東京・哈利波特影城', status: '已定案' },
+  '2027-01-20': { theme: '河口湖・富士山一日遊', status: '已購買' },
+  '2027-01-21': { theme: '澀谷購物日', status: '候選' },
+  '2027-01-22': { theme: '淺草＋下町散策', status: '候選' },
+  '2027-01-23': { theme: '原宿／表參道', status: '候選' },
+  '2027-01-24': { theme: '銀座・新宿・麻布台', status: '候選' },
+  '2027-01-25': { theme: '東京車站・丸之內・日比谷', status: '候選' },
+  '2027-01-26': { theme: '回家', status: '已定案' }
+}
+
+export const tokyoFlightInfo = {
+  outbound: { label: 'JAN 19 · TAIWAN → TOKYO', code: 'JX800', detail: '08:25 出發' },
+  inbound: { label: 'JAN 26 · TOKYO → TAIWAN', code: 'JX803', detail: '15:40 出發' }
+}
+
+const asArray = v => (Array.isArray(v) ? v : [])
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v)
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export function isValidDate(value) {
+  if (!DATE_RE.test(String(value || ''))) return false
+  const d = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
+}
+
+// 含頭尾的日期陣列；無效或結束早於開始時回傳 []（或單日）
+export function dateRange(startDate, endDate) {
+  if (!isValidDate(startDate)) return []
+  const end = isValidDate(endDate) && endDate >= startDate ? endDate : startDate
+  const dates = []
+  const cursor = new Date(`${startDate}T00:00:00Z`)
+  const last = new Date(`${end}T00:00:00Z`)
+  while (cursor <= last && dates.length < MAX_TRIP_DAYS) {
+    dates.push(cursor.toISOString().slice(0, 10))
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  }
+  return dates
+}
+
+export function tripDates(trip) {
+  return dateRange(trip?.startDate, trip?.endDate)
+}
+
+// 成員輸入：陣列或以逗號/頓號/換行/空白分隔的字串；去重、去空白
+export function parseMembers(input) {
+  const raw = Array.isArray(input) ? input : String(input || '').split(/[,，、\n\r]+/)
+  const members = []
+  for (const name of raw) {
+    const trimmed = String(name || '').trim()
+    if (trimmed && !members.includes(trimmed)) members.push(trimmed)
+  }
+  return members
+}
+
+export function createTrip({ title, subtitle = '', destination = '', startDate, endDate, members } = {}, id) {
+  const start = isValidDate(startDate) ? startDate : new Date().toISOString().slice(0, 10)
+  const end = isValidDate(endDate) && endDate >= start ? endDate : start
+  const parsedMembers = parseMembers(members)
+  const itinerary = {}
+  for (const date of dateRange(start, end)) itinerary[date] = []
+  return {
+    id: id || `trip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: String(title || '').trim() || '未命名行程',
+    subtitle: String(subtitle || '').trim(),
+    destination: String(destination || '').trim(),
+    startDate: start,
+    endDate: end,
+    members: parsedMembers.length ? parsedMembers : ['我'],
+    itinerary,
+    links: [],
+    places: [],
+    expenses: [],
+    notes: [],
+    dayThemes: {}
+  }
+}
+
+export function normalizeTrip(trip) {
+  if (!isObj(trip)) return null
+  const base = createTrip({
+    title: trip.title,
+    subtitle: trip.subtitle,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    members: trip.members
+  }, trip.id || undefined)
+  return {
+    ...base,
+    ...trip,
+    title: base.title,
+    subtitle: base.subtitle,
+    destination: base.destination,
+    startDate: base.startDate,
+    endDate: base.endDate,
+    members: base.members,
+    itinerary: isObj(trip.itinerary) ? trip.itinerary : base.itinerary,
+    // 情報可帶自動抓取的 image/siteName；舊資料沒有這兩個欄位也相容，
+    // 不合法的 image 值直接移除，卡片就退回原本的連結圖示
+    links: asArray(trip.links).map(link => {
+      if (!isObj(link)) return link
+      const clean = { ...link }
+      if (clean.image !== undefined && !/^https?:\/\//i.test(String(clean.image))) delete clean.image
+      if (clean.siteName !== undefined && typeof clean.siteName !== 'string') delete clean.siteName
+      return clean
+    }),
+    places: asArray(trip.places),
+    expenses: asArray(trip.expenses),
+    notes: asArray(trip.notes),
+    dayThemes: isObj(trip.dayThemes) ? trip.dayThemes : {}
+  }
+}
+
+export function tokyoTripFromContent(content) {
+  return normalizeTrip({
+    id: TOKYO_TRIP_ID,
+    title: 'Tokyo Sisters',
+    subtitle: 'OUR LITTLE WINTER TRIP',
+    destination: '東京',
+    startDate: '2027-01-19',
+    endDate: '2027-01-26',
+    members: [...MEMBERS],
+    dayThemes: tokyoDayThemes,
+    flightInfo: tokyoFlightInfo,
+    ...content
+  })
+}
+
+export function seedWorkspace() {
+  const trip = tokyoTripFromContent(mergeSeed({}))
+  return { version: 2, activeTripId: trip.id, trips: [trip] }
+}
+
+// 任意舊 payload → v2 workspace
+export function migrateToV2(payload) {
+  const base = isObj(payload) ? payload : {}
+
+  if (base.version === 2 && Array.isArray(base.trips)) {
+    const trips = base.trips.map(normalizeTrip).filter(Boolean)
+    if (!trips.length) return seedWorkspace()
+    // seed 合併只套用到東京 trip（若使用者已刪除東京行，不會被復活）
+    const mergedTrips = trips.map(trip => {
+      if (trip.id !== TOKYO_TRIP_ID) return trip
+      const content = mergeSeed(
+        { itinerary: trip.itinerary, links: trip.links, places: trip.places, expenses: trip.expenses, notes: trip.notes },
+        trip.members
+      )
+      return normalizeTrip({
+        ...trip,
+        ...content,
+        dayThemes: Object.keys(trip.dayThemes || {}).length ? trip.dayThemes : tokyoDayThemes,
+        flightInfo: trip.flightInfo || tokyoFlightInfo
+      })
+    })
+    const activeTripId = mergedTrips.some(t => t.id === base.activeTripId)
+      ? base.activeTripId
+      : mergedTrips[0].id
+    return { version: 2, activeTripId, trips: mergedTrips }
+  }
+
+  // v1（或空 payload）：整包視為東京行內容，seed 合併後成為第一個 trip
+  const trip = tokyoTripFromContent(mergeSeed(base))
+  return { version: 2, activeTripId: trip.id, trips: [trip] }
+}
+
+export function activeTrip(workspace) {
+  const trips = asArray(workspace?.trips)
+  return trips.find(t => t.id === workspace?.activeTripId) || trips[0] || null
+}
+
+export function setActiveTrip(workspace, tripId) {
+  if (!asArray(workspace?.trips).some(t => t.id === tripId)) return workspace
+  return { ...workspace, activeTripId: tripId }
+}
+
+export function addTrip(workspace, trip) {
+  const normalized = normalizeTrip(trip)
+  if (!normalized) return workspace
+  return { ...workspace, version: 2, activeTripId: normalized.id, trips: [...asArray(workspace?.trips), normalized] }
+}
+
+export function updateTrip(workspace, tripId, nextTrip) {
+  return {
+    ...workspace,
+    trips: asArray(workspace?.trips).map(t => (t.id === tripId ? normalizeTrip({ ...nextTrip, id: tripId }) : t))
+  }
+}
+
+// 至少保留一個行程；刪除目前行程時切換到第一個剩餘行程
+export function deleteTrip(workspace, tripId) {
+  const trips = asArray(workspace?.trips)
+  if (trips.length <= 1 || !trips.some(t => t.id === tripId)) return workspace
+  const remaining = trips.filter(t => t.id !== tripId)
+  return {
+    ...workspace,
+    trips: remaining,
+    activeTripId: workspace.activeTripId === tripId ? remaining[0].id : workspace.activeTripId
+  }
+}
