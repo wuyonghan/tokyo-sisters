@@ -6,6 +6,7 @@
 // 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
 import { mergeSeed, MEMBERS } from './seed.js'
 import { normalizeLodging } from './features.js'
+import { normalizeMemberUsers } from './inbox.js'
 
 export const TOKYO_TRIP_ID = 'tokyo-sisters-2027'
 export const MAX_TRIP_DAYS = 60
@@ -88,7 +89,8 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     coverImage: '',
     packing: null,
     exchangeRate: 0.21,
-    lodging: null
+    lodging: null,
+    memberUsers: {}
   }
 }
 
@@ -133,7 +135,10 @@ export function normalizeTrip(trip) {
     exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 10)
       ? Number(trip.exchangeRate) : 0.21,
     // 住宿設定（舊資料沒有 → null，每天顯示時才衍生出發/回住宿）
-    lodging: normalizeLodging(trip.lodging)
+    lodging: normalizeLodging(trip.lodging),
+    // 身分對應 { 成員名字: userId }（舊資料沒有 → {}，喜歡按鈕先全部鎖定，
+    // 等管理員在「成員權限」設定誰是誰後，每個人只能按自己的喜歡）
+    memberUsers: normalizeMemberUsers(trip.memberUsers, base.members)
   }
 }
 

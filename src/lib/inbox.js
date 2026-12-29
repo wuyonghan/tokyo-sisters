@@ -108,3 +108,51 @@ export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBE
     }
   }
 }
+
+// ---------- 身分對應：誰是誰（喜歡只能本人按） ----------
+// memberUsers = { 成員名字: 登入者 userId }，存在 trip payload。
+// 未設定（舊資料沒有此欄位）→ {}，所有喜歡按鈕都不可按，
+// 等管理員在「成員權限」設定誰是誰。
+
+// 只保留該行程成員、值為非空字串的對應；同一位使用者只能對應一位成員（先出現的為準）
+export function normalizeMemberUsers(memberUsers, members = MEMBERS) {
+  const out = {}
+  if (!memberUsers || typeof memberUsers !== 'object' || Array.isArray(memberUsers)) return out
+  const used = new Set()
+  for (const member of members) {
+    const userId = memberUsers[member]
+    if (typeof userId === 'string' && userId && !used.has(userId)) {
+      out[member] = userId
+      used.add(userId)
+    }
+  }
+  return out
+}
+
+// 只有本人（登入者 userId 等於該成員被設定的 userId）可以按該成員的喜歡
+export function canLike(memberUsers, member, userId) {
+  if (!userId || !memberUsers || typeof memberUsers !== 'object') return false
+  return memberUsers[member] === userId
+}
+
+// 目前登入者是這個行程的哪位成員（沒被設定回傳 null）
+export function memberForUser(memberUsers, members = MEMBERS, userId) {
+  if (!userId) return null
+  const normalized = normalizeMemberUsers(memberUsers, members)
+  return members.find(member => normalized[member] === userId) || null
+}
+
+// 指定某位成員是哪位登入者；userId 為空 = 解除設定。
+// 同一位使用者原本對應其他成員時，自動解除舊對應（一人只能是一個身分）。
+export function assignMemberUser(memberUsers, member, userId) {
+  const next = { ...(memberUsers && typeof memberUsers === 'object' && !Array.isArray(memberUsers) ? memberUsers : {}) }
+  if (!userId) {
+    delete next[member]
+    return next
+  }
+  for (const name of Object.keys(next)) {
+    if (name !== member && next[name] === userId) delete next[name]
+  }
+  next[member] = userId
+  return next
+}

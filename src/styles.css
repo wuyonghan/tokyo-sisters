@@ -806,3 +806,26 @@ body{line-height:1.65}
   .like-zone .like-btn{min-width:0;padding:12px 8px;font-size:14px}
   .like-hearts svg{width:22px;height:22px}
 }
+
+/* 喜歡權限：只有本人能按，其他人的愛心鎖定 */
+.like-lock-note{display:flex;gap:10px;align-items:flex-start;padding:14px 18px;margin-bottom:16px;color:#a9765f;font-size:13px;line-height:1.7;border:2px dashed #ecd9cf;background:#fffaf3}
+.like-lock-note svg{flex-shrink:0;margin-top:2px;color:var(--pink-500)}
+.like-zone .like-btn.locked{cursor:not-allowed;opacity:.55;filter:grayscale(.45);box-shadow:0 3px 0 #eadfd8}
+.like-zone .like-btn.locked:hover{transform:none;border-color:var(--pink-300);background:#fff;color:var(--pink-500);box-shadow:0 3px 0 #eadfd8}
+.like-zone .like-btn.locked.liked{background:linear-gradient(180deg,#f4b8cd,#e58bab);border-color:#e58bab;color:#fff;opacity:.75;filter:none}
+.like-zone .like-btn.locked.liked:hover{background:linear-gradient(180deg,#f4b8cd,#e58bab);color:#fff}
+.like-zone .like-btn.locked:active{transform:none}
+.like-zone .like-btn .like-lock-icon{opacity:.75}
+.like-only-note{margin:11px 0 0;font-size:11px;color:#c4a49a;text-align:center;letter-spacing:.5px}
+
+/* 成員權限彈窗：身分設定 */
+.identity-section{margin-top:22px;padding-top:18px;border-top:2px dashed #f0e2d8}
+.identity-section h4{margin:6px 0 8px;font-size:16px;color:var(--ink)}
+.identity-trip{border:2px solid #f3e7ea;border-radius:16px;padding:14px 16px;margin-bottom:11px;background:#fffdfb}
+.identity-trip>b{display:block;margin-bottom:10px;font-size:14px;color:var(--ink)}
+.identity-row{display:flex;align-items:center;gap:12px;margin:0 0 9px!important}
+.identity-row:last-child{margin-bottom:0!important}
+.identity-member{display:inline-flex;align-items:center;gap:6px;min-width:76px;font-size:14px;font-weight:800;color:var(--pink-600)}
+.identity-row select{flex:1;min-width:0;border:2px solid #eadfd8;background:#fff;border-radius:12px;padding:10px 12px;font-size:13px;color:var(--ink);outline:none}
+.identity-row select:focus{border-color:var(--pink-400);box-shadow:0 0 0 4px var(--pink-100)}
+.access-modal{max-height:88vh;overflow-y:auto}

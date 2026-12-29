@@ -8,7 +8,7 @@ import {
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { LAMB_IMAGE } from './lib/lamb-image'
 import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
-import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary } from './lib/inbox'
+import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary, canLike, memberForUser, assignMemberUser, normalizeMemberUsers } from './lib/inbox'
 import { TOKYO_TRIP_ID, tripDates, parseMembers, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
 const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap })))
@@ -331,7 +331,7 @@ export default function App() {
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText}/>}
         {page==='travel'&&<TravelMode trip={trip} dates={dates} showBig={setBigText} setPage={setPage}/>}
         {page==='weather'&&isTokyo&&<Weather/>}
-        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/>}
+        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || null}/>}
         {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/></Suspense>}
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip}/>}
         {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip}/>}
@@ -363,7 +363,7 @@ export default function App() {
       access={data.access || {}}
       myId={user?.id}
       onClose={()=>setAccessOpen(false)}
-      onSubmit={nextAccess=>{ update({ ...data, access: nextAccess }); setAccessOpen(false); setToast('成員權限已更新 ♡') }}
+      onSubmit={(nextAccess,nextTrips)=>{ update({ ...data, access: nextAccess, trips: nextTrips }); setAccessOpen(false); setToast('成員權限與身分設定已更新 ♡') }}
     />}
     <BigTextOverlay data={bigText} onClose={()=>setBigText(null)}/>
     {toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
@@ -374,11 +374,24 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
   const others = Object.entries(profiles)
     .filter(([id,profile]) => id !== myId && !profile.isAdmin)
     .sort((a,b) => (a[1].name || a[1].email || '').localeCompare(b[1].name || b[1].email || ''))
+  // 身分設定可選的人：全部已登入者（含管理員自己）
+  const everyone = Object.entries(profiles)
+    .sort((a,b) => (b[0] === myId) - (a[0] === myId) ||
+      (a[1].name || a[1].email || '').localeCompare(b[1].name || b[1].email || ''))
   const [checked,setChecked] = useState(() => {
     const init = {}
     for (const [id] of others) init[id] = new Set(access[id] || [])
     return init
   })
+  // 身分對應 { tripId: { 成員名字: userId } }
+  const [identity,setIdentity] = useState(() => {
+    const init = {}
+    for (const trip of trips) init[trip.id] = normalizeMemberUsers(trip.memberUsers, trip.members)
+    return init
+  })
+  function setMemberUser(tripId,member,userId) {
+    setIdentity(prev => ({ ...prev, [tripId]: assignMemberUser(prev[tripId], member, userId || '') }))
+  }
   const [inviteCopied,setInviteCopied] = useState(false)
   async function inviteFromModal() {
     const ok = await copyInvite()
@@ -396,7 +409,11 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
     e.preventDefault()
     const nextAccess = { ...access }
     for (const [id] of others) nextAccess[id] = [...(checked[id] || [])]
-    onSubmit(nextAccess)
+    const nextTrips = trips.map(trip => ({
+      ...trip,
+      memberUsers: normalizeMemberUsers(identity[trip.id], trip.members)
+    }))
+    onSubmit(nextAccess, nextTrips)
   }
   return <div className="modal-scrim" onClick={onClose}>
     <form className="modal panel access-modal" onClick={e=>e.stopPropagation()} onSubmit={submit}>
@@ -415,9 +432,27 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
               </label>)}
             </div>
           </div>)}
+      <div className="identity-section">
+        <div className="eyebrow">WHO IS WHO</div>
+        <h4>身分設定：設定誰是誰</h4>
+        <p className="form-hint">把每個成員名字指定給一位已登入的人（包含你自己）。設定後，情報收集箱的喜歡每個人只能按自己的，不能代按別人；還沒設定的人，喜歡按鈕會先鎖住。同一位登入者在同一個行程只能是一個身分，改選會自動解除舊的。</p>
+        {trips.map(trip=><div className="identity-trip" key={trip.id}>
+          <b>{trip.title}</b>
+          {trip.members.map(member=><label className="identity-row" key={member}>
+            <span className="identity-member"><Heart size={15}/> {member}</span>
+            <select value={identity[trip.id]?.[member] || ''} onChange={e=>setMemberUser(trip.id,member,e.target.value)} aria-label={`${trip.title}：${member} 是誰`}>
+              <option value="">尚未設定</option>
+              {everyone.map(([id,profile])=><option key={id} value={id}>
+                {profile.name || '（還沒設定名字）'}{profile.email ? `（${profile.email}）` : ''}{id===myId ? ' · 你自己' : ''}
+              </option>)}
+            </select>
+          </label>)}
+        </div>)}
+        {!everyone.length&&<p className="form-hint">還沒有任何人登入過，先登入並設定名字後再回來設定身分。</p>}
+      </div>
       <div className="modal-actions">
         <button type="button" className="outline-btn" onClick={onClose}>取消</button>
-        <button type="submit" className="primary-btn" disabled={!others.length}><Lock size={14}/> 儲存權限</button>
+        <button type="submit" className="primary-btn"><Lock size={14}/> 儲存權限與身分</button>
       </div>
     </form>
   </div>
@@ -606,8 +641,11 @@ function Weather() {
   </>;
 }
 
-function Inbox({trip,update,dates,showBig}) {
+function Inbox({trip,update,dates,showBig,userId}) {
   const members=trip.members
+  const memberUsers=normalizeMemberUsers(trip.memberUsers,members)
+  const myMember=memberForUser(memberUsers,members,userId)
+  const unassigned=members.filter(m=>!memberUsers[m])
   const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[area,setArea]=useState(''),[note,setNote]=useState(''),[category,setCategory]=useState('景點'),[filter,setFilter]=useState('全部'),[by,setBy]=useState(members[0]||'')
   const [dateChoice,setDateChoice]=useState({}),[timeChoice,setTimeChoice]=useState({})
   // 自動抓取狀態：idle | hint（已貼上）| loading | success | error
@@ -662,13 +700,24 @@ function Inbox({trip,update,dates,showBig}) {
     }
   }
   function del(id){update({...trip,links:links.filter(x=>x.id!==id)})}
-  function toggle(link,member){update({...trip,links:links.map(x=>x.id===link.id?toggleLike(x,member):x)})}
+  function toggle(link,member){
+    // 喜歡只能本人按：不是被設定的本人就直接擋下（不只靠按鈕 disabled）
+    if(!canLike(memberUsers,member,userId))return
+    update({...trip,links:links.map(x=>x.id===link.id?toggleLike(x,member):x)})
+  }
   function addToItinerary(link){
     const date=dateChoice[link.id]||defaultDateForLink(link,{id:trip.id,dates})
     const time=timeChoice[link.id]||defaultTimeForCategory(link.category)
     update(addLinkToItinerary(trip,link,{date,time,id:uid(),members,dates,tripId:trip.id}))
   }
   return <><PageHeading eyebrow="COLLECT INSPIRATION" title="情報收集箱" desc={`先把想去的地方放在這裡。${members.length} 位成員都按喜歡後，按「加入行程」就會自動排進每日行程。`}/>
+    {!userId
+      ?<div className="like-lock-note panel"><Lock size={16}/><span>喜歡只能本人按。請先用 Google 登入，登入後也只能按自己的那顆愛心喔。</span></div>
+      :!myMember
+        ?<div className="like-lock-note panel"><Lock size={16}/><span>還沒設定身分，請管理員到「成員權限」設定誰是誰，設定後每個人只能按自己的喜歡。在那之前，愛心先鎖住不能按。</span></div>
+        :unassigned.length>0
+          ?<div className="like-lock-note panel"><Heart size={16}/><span>你是「{myMember}」，只能按自己的愛心。{unassigned.join('、')} 還沒設定身分，請管理員到「成員權限」補設定，她們的愛心會先鎖住。</span></div>
+          :null}
     <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>分享一個旅行情報</h3>
       <div className="form-row url-row"><input type="url" required value={url} onChange={e=>onUrlChange(e.target.value)} onPaste={onUrlPaste} placeholder="貼上網址 https://..."/><button type="button" className="outline-btn fetch-btn" onClick={fetchPreview} disabled={!url.trim()||preview.status==='loading'}><Sparkles size={14}/> {preview.status==='loading'?'抓取中…':'自動抓取'}</button><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類">{linkCategories.map(x=><option key={x}>{x}</option>)}</select></div>
       {preview.status!=='idle'&&<div className={`preview-status ${preview.status}`} role="status">{preview.image&&preview.forUrl===url.trim()&&<img className="preview-thumb" src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>}<p>{preview.message}</p></div>}
@@ -687,7 +736,20 @@ function Inbox({trip,update,dates,showBig}) {
             <span className="like-hearts" aria-hidden="true">{members.map((m,i)=><Heart key={m} size={26} className={i<count?'filled':''} fill={i<count?'currentColor':'none'} strokeWidth={2.4}/>)}</span>
             <span className="like-count">{ready?'全員都喜歡！可以加入行程了 ♡':`${count}/${members.length} 人喜歡${count>0?`，還差 ${members.length-count} 人`:''}`}</span>
           </div>
-          <div className="like-row">{members.map(member=><button key={member} type="button" className={likes.includes(member)?'like-btn liked':'like-btn'} onClick={()=>toggle(x,member)} aria-pressed={likes.includes(member)} aria-label={`${member}${likes.includes(member)?'已喜歡，點一下取消':'按喜歡'}`}><Heart size={24} className="like-heart-icon" fill={likes.includes(member)?'currentColor':'none'} strokeWidth={2.4}/><span>{member}</span></button>)}</div>
+          <div className="like-row">{members.map(member=>{
+            const mine=canLike(memberUsers,member,userId)
+            const liked=likes.includes(member)
+            return <button key={member} type="button" disabled={!mine}
+              className={`like-btn${liked?' liked':''}${mine?' mine':' locked'}`}
+              onClick={()=>toggle(x,member)} aria-pressed={liked}
+              title={mine?'按你的喜歡':memberUsers[member]?'只有本人能按':'還沒設定身分，管理員設定後才能按'}
+              aria-label={mine?`${member}（你）${liked?'已喜歡，點一下取消':'按喜歡'}`:`${member}${liked?'已喜歡':''}，只有本人能按`}>
+              <Heart size={24} className="like-heart-icon" fill={liked?'currentColor':'none'} strokeWidth={2.4}/>
+              <span>{member}{mine?'（你）':''}</span>
+              {!mine&&<Lock size={13} className="like-lock-icon"/>}
+            </button>
+          })}</div>
+          <p className="like-only-note">喜歡只能本人按，不能代按別人喔</p>
         </div>
         <div className="item-actions"><button type="button" className="mini-btn" onClick={()=>showBig(bigTextOf(x))}><Type size={12}/> 給店員看</button><a className="mini-btn" href={mapsDirectionsUrl(x)} target="_blank" rel="noreferrer"><Navigation size={12}/> 導航</a></div>
         <div className="add-itinerary-row">
