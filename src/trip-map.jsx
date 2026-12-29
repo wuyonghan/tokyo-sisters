@@ -162,7 +162,10 @@ export function TripMap({ trip, update, dates, showBig }) {
     if (!map || (!located.length && !homeCoord)) return
     const pts = [...located.map(({ coord }) => [coord.lat, coord.lng]),
       ...(homeCoord ? [[homeCoord.lat, homeCoord.lng]] : [])]
-    map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 15 })
+    const fit = () => { map.invalidateSize(); map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 15 }) }
+    fit()
+    const t = setTimeout(fit, 350)
+    return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitSig, date])
 

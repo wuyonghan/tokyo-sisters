@@ -933,3 +933,9 @@ body{line-height:1.65}
 .guide-note-body p{margin:0;font-size:13px;line-height:1.8;color:#97707f;white-space:pre-wrap}
 .guide-note-body small{font-size:11px;color:#c4a49a}
 .guide-note-delete{position:absolute;top:8px;right:8px;background:#ffffffd9;border-radius:50%;width:32px;height:32px;display:grid;place-items:center;box-shadow:0 4px 12px rgba(120,90,80,.18)}
+
+/* QA 小修：邊欄可捲動、行程按鈕不換行 */
+.sidebar{overflow-y:auto;scrollbar-width:thin}
+.sidebar nav{gap:4px}
+.nav-item{padding:10px 12px}
+.trip-switcher-actions button{white-space:nowrap;font-size:9px;padding:7px 2px}
