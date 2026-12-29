@@ -776,3 +776,33 @@ body{line-height:1.65}
   .lodging-locate-btn{grid-column:1/-1;justify-content:center}
   .lodging-head{flex-wrap:wrap}
 }
+
+/* 情報收集箱：愛心是主軸，放大成主角 */
+.saved-link.all-liked{border-color:var(--pink-300);box-shadow:0 0 0 3px var(--pink-100),0 16px 34px rgba(229,107,150,.20)}
+.like-zone{margin-top:16px;padding:16px;border-radius:20px;background:linear-gradient(165deg,#fff7fa,#fffdf8);border:2px dashed var(--pink-200)}
+.like-zone.ready{background:linear-gradient(165deg,#ffeef4,#fff7fa);border:2px solid var(--pink-300)}
+.like-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:13px}
+.like-hearts{display:inline-flex;gap:5px;color:#e8c3d0}
+.like-hearts .filled{color:var(--pink-500);filter:drop-shadow(0 3px 6px rgba(229,107,150,.4))}
+.like-zone .like-count{font-size:15px;font-weight:800;color:var(--pink-600);margin:0}
+.like-zone .like-row{margin:0;gap:10px}
+.like-zone .like-btn{
+  flex:1;min-width:96px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:13px 16px;border-radius:999px;font-size:15px;font-weight:800;
+  border:2.5px solid var(--pink-300);background:#fff;color:var(--pink-500);
+  box-shadow:0 4px 0 var(--pink-200),0 10px 20px rgba(229,107,150,.14);
+}
+.like-zone .like-btn:hover{border-color:var(--pink-400);background:#fff0f4;color:var(--pink-600);transform:translateY(-2px) scale(1.02);box-shadow:0 6px 0 var(--pink-300),0 14px 26px rgba(229,107,150,.22)}
+.like-zone .like-btn:active{transform:translateY(3px) scale(.95);box-shadow:0 1px 0 var(--pink-300)}
+.like-zone .like-btn.liked{
+  background:linear-gradient(180deg,#f79cbc,var(--pink-500));border-color:var(--pink-500);color:#fff;
+  box-shadow:0 5px 0 var(--pink-600),0 14px 28px rgba(229,107,150,.4);
+}
+.like-zone .like-btn.liked:hover{color:#fff;box-shadow:0 7px 0 var(--pink-600),0 18px 32px rgba(229,107,150,.45)}
+.like-zone .like-btn.liked .like-heart-icon{animation:heart-pop .55s var(--spring)}
+.like-zone .like-btn:not(.liked):hover .like-heart-icon{animation:heart-wiggle .5s ease}
+@media(max-width:680px){
+  .like-zone{padding:13px}
+  .like-zone .like-btn{min-width:0;padding:12px 8px;font-size:14px}
+  .like-hearts svg{width:22px;height:22px}
+}
