@@ -30,8 +30,8 @@ test('ownProfileChanged: only name/avatar, only self', () => {
   const prev = { me: { name: '小涵', avatar: '🐰', email: 'a@b.c', isAdmin: true } }
   assert.equal(ownProfileChanged(prev, { me: { name: '小涵', avatar: '🐰' } }, 'me'), null)
   assert.deepEqual(
-    ownProfileChanged(prev, { me: { name: '涵涵', avatar: '🐻' } }, 'me'),
-    { name: '涵涵', avatar: '🐻' }
+    ownProfileChanged(prev, { me: { name: '涵涵', nickname: '', avatar: '🐻' } }, 'me'),
+    { name: '涵涵', nickname: '', avatar: '🐻' }
   )
   assert.equal(ownProfileChanged(prev, { other: { name: 'x', avatar: '' } }, 'me'), null)
 })

@@ -45,8 +45,9 @@ export function ownProfileChanged(prevProfiles = {}, nextProfiles = {}, userId) 
   const prev = prevProfiles[userId] || {}
   const next = nextProfiles[userId]
   if (!next) return null
-  if ((prev.name || '') === (next.name || '') && (prev.avatar || '') === (next.avatar || '')) return null
-  return { name: next.name || '', avatar: next.avatar || '' }
+  if ((prev.name || '') === (next.name || '') && (prev.nickname || '') === (next.nickname || '')
+    && (prev.avatar || '') === (next.avatar || '')) return null
+  return { name: next.name || '', nickname: next.nickname || '', avatar: next.avatar || '' }
 }
 
 export function diffWorkspace(prev, next, { userId, isAdmin } = {}) {

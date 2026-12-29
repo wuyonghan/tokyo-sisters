@@ -7,6 +7,7 @@
 import { mergeSeed, MEMBERS } from './seed.js'
 import { normalizeLodging } from './features.js'
 import { normalizeMemberUsers } from './inbox.js'
+import { normalizeMemberIds } from './members.js'
 
 export const TOKYO_TRIP_ID = 'tokyo-sisters-2027'
 export const MAX_TRIP_DAYS = 60
@@ -66,7 +67,7 @@ export function parseMembers(input) {
   return members
 }
 
-export function createTrip({ title, subtitle = '', destination = '', startDate, endDate, members } = {}, id) {
+export function createTrip({ title, subtitle = '', destination = '', startDate, endDate, members, creatorId, memberIds } = {}, id) {
   const start = isValidDate(startDate) ? startDate : new Date().toISOString().slice(0, 10)
   const end = isValidDate(endDate) && endDate >= start ? endDate : start
   const parsedMembers = parseMembers(members)
@@ -79,7 +80,10 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     destination: String(destination || '').trim(),
     startDate: start,
     endDate: end,
-    members: parsedMembers.length ? parsedMembers : ['我'],
+    // 成員不再手打名字：建立者自動成為正式成員，朋友登入後由管理員同意加入。
+    // members 只保留舊資料相容（舊行程的「吳/翁/盧」），新行程為空陣列。
+    members: parsedMembers,
+    memberIds: normalizeMemberIds(memberIds?.length ? memberIds : (creatorId ? [creatorId] : [])),
     itinerary,
     links: [],
     places: [],
@@ -138,7 +142,9 @@ export function normalizeTrip(trip) {
     lodging: normalizeLodging(trip.lodging),
     // 身分對應 { 成員名字: userId }（舊資料沒有 → {}，喜歡按鈕先全部鎖定，
     // 等管理員在「成員權限」設定誰是誰後，每個人只能按自己的喜歡）
-    memberUsers: normalizeMemberUsers(trip.memberUsers, base.members)
+    memberUsers: normalizeMemberUsers(trip.memberUsers, base.members),
+    // 正式成員 userId 清單（舊資料沒有 → []，顯示時以 access＋管理員補齊）
+    memberIds: normalizeMemberIds(trip.memberIds)
   }
 }
 
@@ -170,10 +176,11 @@ export function normalizeProfiles(profiles) {
   for (const [id, profile] of Object.entries(profiles)) {
     if (!isObj(profile)) continue
     const name = String(profile.name || '').trim().slice(0, 30)
+    const nickname = String(profile.nickname || '').trim().slice(0, 20)
     const avatar = String(profile.avatar || '')
     const okAvatar = avatar && avatar.length <= 200000 &&
       (/^https?:\/\//i.test(avatar) || /^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length <= 8)
-    if (name || okAvatar) out[id] = { name, avatar: okAvatar ? avatar : '' }
+    if (name || nickname || okAvatar) out[id] = { name, nickname, avatar: okAvatar ? avatar : '' }
   }
   return out
 }

@@ -34,6 +34,7 @@ alter table public.profiles add column if not exists email text;
 alter table public.profiles add column if not exists name text not null default '';
 alter table public.profiles add column if not exists avatar text not null default '';
 alter table public.profiles add column if not exists is_admin boolean not null default false;
+alter table public.profiles add column if not exists nickname text not null default '';
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.trips (

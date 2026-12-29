@@ -3,6 +3,7 @@
 // 按「加入行程」自動排入每日行程。
 // 成員與日期皆可傳入（多行程通用）；未傳時預設東京行三人與 2027/1/19–1/26。
 import { MEMBERS } from './seed.js'
+import { canAddByMembers } from './members.js'
 
 export { MEMBERS }
 
@@ -79,8 +80,10 @@ export function findAddedDate(itinerary, linkId) {
 
 // 把情報加入某個 trip 的行程。未全員喜歡或已加入時回傳原 trip（不重複加入）。
 // options: { date, time, id, members, dates, tripId }
-export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBERS, dates, tripId } = {}) {
-  if (!link || !canAddToItinerary(link, members)) return trip
+export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBERS, memberIds, dates, tripId } = {}) {
+  // 新制傳 memberIds：正式成員全按喜歡才可加入；沒傳才走舊的名字制（相容舊呼叫）
+  const ready = memberIds ? canAddByMembers(link, memberIds, trip?.memberUsers || {}) : canAddToItinerary(link, members)
+  if (!link || !ready) return trip
   if (findAddedDate(trip?.itinerary, link.id)) return trip
   const validDates = Array.isArray(dates) && dates.length ? dates : TRIP_DATES
   const targetDate = validDates.includes(date)

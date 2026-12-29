@@ -105,10 +105,15 @@ export async function loadWorkspace(user) {
 
     const profiles = {}
     for (const row of profilesRes.data || []) {
-      profiles[row.id] = { name: row.name || '', avatar: row.avatar || '', email: row.email || '', isAdmin: Boolean(row.is_admin) }
+      profiles[row.id] = { name: row.name || '', nickname: row.nickname || '', avatar: row.avatar || '', email: row.email || '', isAdmin: Boolean(row.is_admin) }
     }
     if (me && !profiles[me.id]) {
-      profiles[me.id] = { name: me.name || '', avatar: me.avatar || '', email: me.email || '', isAdmin: Boolean(me.is_admin) }
+      profiles[me.id] = { name: me.name || '', nickname: me.nickname || '', avatar: me.avatar || '', email: me.email || '', isAdmin: Boolean(me.is_admin) }
+    }
+    // 暱稱欄位尚未在資料庫建立時（supabase/nickname.sql 未執行），
+    // 先用本機備份顯示自己的暱稱，不讓設定消失
+    if (profiles[user.id] && !profiles[user.id].nickname) {
+      try { profiles[user.id].nickname = localStorage.getItem(`pengqu-nickname-${user.id}`) || '' } catch { /* ignore */ }
     }
     const access = {}
     for (const row of accessRes.data || []) {
@@ -184,10 +189,19 @@ export async function saveWorkspace(next, user) {
       if (error) throw error
     }
     if (diff.profile) {
+      // 先試含 nickname 欄位；資料庫還沒加欄位（nickname.sql 未執行）就退回不含暱稱，
+      // 暱稱另存本機備份，網站不 crash、其他欄位照常儲存
+      try { localStorage.setItem(`pengqu-nickname-${user.id}`, diff.profile.nickname || '') } catch { /* ignore */ }
       const { error } = await supabase.from('profiles')
-        .update({ name: diff.profile.name, avatar: diff.profile.avatar, updated_at: now })
+        .update({ name: diff.profile.name, nickname: diff.profile.nickname || '', avatar: diff.profile.avatar, updated_at: now })
         .eq('id', user.id)
-      if (error) throw error
+      if (error) {
+        if (!/nickname|column|schema cache/i.test(error.message || '')) throw error
+        const { error: retryError } = await supabase.from('profiles')
+          .update({ name: diff.profile.name, avatar: diff.profile.avatar, updated_at: now })
+          .eq('id', user.id)
+        if (retryError) throw retryError
+      }
     }
   }
   lastSaved = clone(next)

@@ -844,3 +844,38 @@ body{line-height:1.65}
 .like-btn-label{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1.25}
 .like-btn-label small{font-size:10px;font-weight:700;opacity:.75}
 .like-zone .like-btn .profile-avatar{border-width:2px}
+
+/* 成員制度：核准加入＋一顆大愛心 */
+.access-trip-section{margin-top:20px;padding-top:16px;border-top:2px dashed #f3e4d6}
+.access-trip-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.access-trip-head b{font-size:16px;color:var(--ink)}
+.access-trip-head small{color:#b09aa2;font-size:11px}
+.access-group-label{font-size:11px;font-weight:800;letter-spacing:1px;color:#c4a49a;margin:14px 0 8px}
+.access-person-info{flex:1;min-width:0}
+.access-real-name{color:#b09aa2;font-weight:600;font-size:12px}
+.access-joined-badge{background:#e7f3ec;color:#5d8a6e;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800}
+.access-approve-btn{flex-shrink:0}
+.access-remove-btn{flex-shrink:0}
+.avatar-label{display:flex!important;align-items:center;gap:7px;font-size:13px!important;font-weight:800;color:var(--pink-600)!important}
+.like-main-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.big-like-btn{
+  display:inline-flex;align-items:center;gap:10px;padding:16px 30px;border-radius:999px;
+  font-size:18px;font-weight:800;cursor:pointer;
+  border:3px solid var(--pink-300);background:#fff;color:var(--pink-500);
+  box-shadow:0 5px 0 var(--pink-200),0 14px 28px rgba(229,107,150,.18);
+  transition:transform .2s var(--spring),box-shadow .2s ease,background .2s ease,color .2s ease;
+}
+.big-like-btn:hover:not(:disabled){border-color:var(--pink-400);background:#fff0f4;color:var(--pink-600);transform:translateY(-2px) scale(1.03);box-shadow:0 7px 0 var(--pink-300),0 18px 34px rgba(229,107,150,.26)}
+.big-like-btn:active:not(:disabled){transform:translateY(4px) scale(.94);box-shadow:0 1px 0 var(--pink-300)}
+.big-like-btn.liked{background:linear-gradient(180deg,#f79cbc,var(--pink-500));border-color:var(--pink-500);color:#fff;box-shadow:0 6px 0 var(--pink-600),0 16px 32px rgba(229,107,150,.42)}
+.big-like-btn.liked .like-heart-icon{animation:heart-pop .55s var(--spring)}
+.big-like-btn:not(.liked):hover:not(:disabled) .like-heart-icon{animation:heart-wiggle .5s ease}
+.big-like-btn.locked{cursor:not-allowed;opacity:.55;filter:grayscale(.45);box-shadow:0 3px 0 #eadfd8}
+.like-summary{display:grid;gap:7px}
+.liker-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.liker-chip{display:inline-flex;align-items:center;gap:7px;background:#fff;border:2px solid var(--pink-200);color:var(--pink-600);border-radius:999px;padding:4px 14px 4px 5px;font-size:13px;font-weight:800;box-shadow:0 3px 0 var(--pink-100)}
+.liker-chip.legacy{border-color:#eadfd8;color:#b09aa2;padding-left:14px;box-shadow:none;font-weight:600}
+@media(max-width:680px){
+  .big-like-btn{padding:14px 24px;font-size:16px}
+  .like-main-row{gap:13px}
+}
