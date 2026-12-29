@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   normalizeRate, expenseCurrency, toTWD, expenseTWD, parseCoordinates,
-  normalizePacking, packingProgress, timeToMinutes, initialNextIndex, countdownLabel
+  normalizePacking, packingProgress, timeToMinutes, initialNextIndex, countdownLabel,
+  haversineKm, formatKm, legEstimate, transitDirectionsUrl, nearestNeighborOrder, moveItem
 } from '../src/lib/features.js'
 
 test('匯率：預設與不合法值', () => {
@@ -57,4 +58,51 @@ test('倒數標籤', () => {
   assert.equal(countdownLabel(trip, '2027-01-18'), '明天出發 ♡')
   assert.equal(countdownLabel(trip, '2027-01-20'), '旅行第 2 天 ♡')
   assert.equal(countdownLabel(trip, '2027-02-01'), '這趟旅行結束了 ♡')
+})
+
+test('距離與交通估算', () => {
+  const tokyoSt = { lat: 35.6812, lng: 139.7671 }
+  const shibuya = { lat: 35.6595, lng: 139.7005 }
+  const km = haversineKm(tokyoSt, shibuya)
+  assert.ok(km > 6 && km < 7, `東京車站到澀谷直線約 6.5km，得到 ${km}`)
+  assert.equal(haversineKm(tokyoSt, tokyoSt), 0)
+  assert.equal(haversineKm(null, shibuya), null)
+  assert.equal(formatKm(0.35), '350 m')
+  assert.equal(formatKm(6.54), '6.5 km')
+  const leg = legEstimate(tokyoSt, shibuya)
+  assert.ok(leg.walkMin > leg.transitMin, '遠距離搭車應比步行快')
+  assert.ok(leg.transitMin >= 20 && leg.transitMin <= 35)
+  const near = legEstimate(tokyoSt, { lat: 35.6830, lng: 139.7671 }) // 約 200m
+  assert.ok(near.walkMin >= 1 && near.walkMin <= 5)
+  assert.equal(legEstimate(null, shibuya), null)
+})
+
+test('查電車路線連結', () => {
+  const url = transitDirectionsUrl({ lat: 35.6812, lng: 139.7671 }, { title: '澀谷', address: '東京都渋谷区' })
+  assert.ok(url.includes('travelmode=transit'))
+  assert.ok(url.includes(encodeURIComponent('35.6812,139.7671')))
+  assert.ok(url.includes(encodeURIComponent('澀谷 東京都渋谷区')))
+})
+
+test('順路排序：最近鄰、無座標放最後、不改原陣列', () => {
+  const items = [
+    { id: 'a', lat: 35.6812, lng: 139.7671 },   // 東京車站（起點）
+    { id: 'far', lat: 35.6595, lng: 139.7005 }, // 澀谷（遠）
+    { id: 'near', lat: 35.6840, lng: 139.7671 },// 附近
+    { id: 'none1', title: '沒座標1' },
+    { id: 'mid', lat: 35.6900, lng: 139.7600 },
+    { id: 'none2', title: '沒座標2' },
+  ]
+  const ordered = nearestNeighborOrder(items)
+  assert.deepEqual(ordered.map(x => x.id), ['a', 'near', 'mid', 'far', 'none1', 'none2'])
+  assert.deepEqual(items.map(x => x.id), ['a', 'far', 'near', 'none1', 'mid', 'none2'])
+  assert.deepEqual(nearestNeighborOrder([]), [])
+  assert.deepEqual(nearestNeighborOrder([{ id: 'x' }]).map(x => x.id), ['x'])
+})
+
+test('moveItem 搬移', () => {
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a'])
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b'])
+  assert.deepEqual(moveItem(['a', 'b'], 0, 0), ['a', 'b'])
+  assert.deepEqual(moveItem(['a', 'b'], 0, 9), ['a', 'b'])
 })

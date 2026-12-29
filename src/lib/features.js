@@ -150,3 +150,74 @@ export function countdownLabel(trip, today) {
   }
   return '這趟旅行結束了 ♡'
 }
+
+// ---------- 地圖連動：距離、交通估算、順路排序 ----------
+// 兩點直線距離（公里），haversine
+export function haversineKm(a, b) {
+  if (!a || !b) return null
+  const R = 6371
+  const rad = d => d * Math.PI / 180
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+export function formatKm(km) {
+  if (!Number.isFinite(km)) return ''
+  return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`
+}
+
+// 相鄰兩站交通估算（直線距離 × 繞路係數，僅供參考、UI 標示「約」）：
+// 步行 4.8 km/h；大眾運輸以平均 25 km/h ＋ 進出站/等車 8 分鐘估
+export function legEstimate(a, b) {
+  const km = haversineKm(a, b)
+  if (km === null) return null
+  const walkMin = Math.max(1, Math.round(km * 1.25 / 4.8 * 60))
+  const transitMin = Math.max(3, Math.round(km * 1.3 / 25 * 60) + 8)
+  return { km, walkMin, transitMin }
+}
+
+const placeQuery = place => {
+  const coord = itemCoord(place)
+  return coord ? `${coord.lat},${coord.lng}`
+    : `${place?.name || place?.title || ''} ${place?.address || place?.area || ''}`.trim()
+}
+
+// Google Maps 大眾運輸路線（查電車怎麼搭）
+export function transitDirectionsUrl(from, to) {
+  return 'https://www.google.com/maps/dir/?api=1'
+    + `&origin=${encodeURIComponent(placeQuery(from))}`
+    + `&destination=${encodeURIComponent(placeQuery(to))}`
+    + '&travelmode=transit'
+}
+
+// 順路排序：以第一個有座標的站為起點（通常就是第一站），最近鄰依序排；
+// 沒有座標的項目保持原相對順序、移到最後。回傳新陣列，不改原陣列。
+export function nearestNeighborOrder(items) {
+  const list = Array.isArray(items) ? items : []
+  const located = list.filter(x => itemCoord(x))
+  const unlocated = list.filter(x => !itemCoord(x))
+  if (located.length < 2) return [...list]
+  const remaining = [...located]
+  const ordered = [remaining.shift()]
+  while (remaining.length) {
+    const from = itemCoord(ordered[ordered.length - 1])
+    let bestIdx = 0, bestKm = Infinity
+    remaining.forEach((x, i) => {
+      const km = haversineKm(from, itemCoord(x))
+      if (km < bestKm) { bestKm = km; bestIdx = i }
+    })
+    ordered.push(remaining.splice(bestIdx, 1)[0])
+  }
+  return [...ordered, ...unlocated]
+}
+
+// 陣列搬移（拖拉/上移下移排序用），回傳新陣列
+export function moveItem(list, fromIdx, toIdx) {
+  const arr = [...(Array.isArray(list) ? list : [])]
+  if (fromIdx < 0 || fromIdx >= arr.length || toIdx < 0 || toIdx >= arr.length || fromIdx === toIdx) return arr
+  const [moved] = arr.splice(fromIdx, 1)
+  arr.splice(toIdx, 0, moved)
+  return arr
+}
