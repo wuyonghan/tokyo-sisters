@@ -140,7 +140,23 @@ export function tokyoTripFromContent(content) {
 
 export function seedWorkspace() {
   const trip = tokyoTripFromContent(mergeSeed({}))
-  return { version: 2, activeTripId: trip.id, trips: [trip] }
+  return { version: 2, activeTripId: trip.id, trips: [trip], profiles: {} }
+}
+
+// 登入者個人檔案 { [userId]: { name, avatar } }
+// avatar 可以是 emoji、https 圖片網址，或上傳照片縮小後的 data:image
+export function normalizeProfiles(profiles) {
+  if (!isObj(profiles)) return {}
+  const out = {}
+  for (const [id, profile] of Object.entries(profiles)) {
+    if (!isObj(profile)) continue
+    const name = String(profile.name || '').trim().slice(0, 30)
+    const avatar = String(profile.avatar || '')
+    const okAvatar = avatar && avatar.length <= 200000 &&
+      (/^https?:\/\//i.test(avatar) || /^data:image\/(png|jpeg|webp);base64,/i.test(avatar) || avatar.length <= 8)
+    if (name || okAvatar) out[id] = { name, avatar: okAvatar ? avatar : '' }
+  }
+  return out
 }
 
 // 任意舊 payload → v2 workspace
@@ -167,12 +183,12 @@ export function migrateToV2(payload) {
     const activeTripId = mergedTrips.some(t => t.id === base.activeTripId)
       ? base.activeTripId
       : mergedTrips[0].id
-    return { version: 2, activeTripId, trips: mergedTrips }
+    return { version: 2, activeTripId, trips: mergedTrips, profiles: normalizeProfiles(base.profiles) }
   }
 
   // v1（或空 payload）：整包視為東京行內容，seed 合併後成為第一個 trip
   const trip = tokyoTripFromContent(mergeSeed(base))
-  return { version: 2, activeTripId: trip.id, trips: [trip] }
+  return { version: 2, activeTripId: trip.id, trips: [trip], profiles: normalizeProfiles(base.profiles) }
 }
 
 export function activeTrip(workspace) {

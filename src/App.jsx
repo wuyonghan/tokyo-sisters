@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays, CloudSun, MapPinned, Link2, Wallet, Heart, House,
   Menu, Plus, Trash2, ExternalLink, LogIn, LogOut, Sparkles, Plane,
-  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil
+  MapPin, Clock3, Users, RefreshCw, X, CheckCircle2, Pencil, Camera
 } from 'lucide-react'
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { loadTrip, saveTrip, loadLocal } from './lib/storage'
@@ -21,6 +21,13 @@ const weekdayOf = d => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]
 const monthOf = d => ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][Number(d.slice(5,7))-1]
 const shortDate = d => `${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`
 const rangeLabel = trip => `${trip.startDate.replaceAll('-','.')} — ${trip.endDate.replaceAll('-','.')}`
+const AVATAR_CHOICES = ['🐰','🐻','🐱','🐶','🦊','🐼','🐨','🐸','🐷','🐥','🦄','🐹','🌸','🍓','🍑','⭐','🌙','🎀','🍰','☁️']
+const isImageAvatar = avatar => /^(https?:|data:image)/i.test(avatar || '')
+function Avatar({profile, size=30, fallback='♡'}) {
+  const avatar = profile?.avatar || ''
+  if (isImageAvatar(avatar)) return <img className="profile-avatar" style={{width:size,height:size}} src={avatar} alt={profile?.name || ''} referrerPolicy="no-referrer"/>
+  return <span className="profile-avatar emoji" style={{width:size,height:size,fontSize:Math.round(size*0.55)}}>{avatar || (profile?.name || fallback).slice(0,1)}</span>
+}
 
 export default function App() {
   const [page,setPage] = useState('home')
@@ -30,6 +37,8 @@ export default function App() {
   const [selectedDate,setSelectedDate] = useState(null)
   const [menuOpen,setMenuOpen] = useState(false)
   const [tripForm,setTripForm] = useState(null) // null | { mode:'add' } | { mode:'edit' }
+  const [profileOpen,setProfileOpen] = useState(false)
+  const profilePrompted = useRef(false)
 
   useEffect(() => {
     loadTrip().then(setData).catch(() => setData(loadLocal()))
@@ -45,6 +54,15 @@ export default function App() {
   const dates = useMemo(() => (trip ? tripDates(trip) : []), [trip?.id, trip?.startDate, trip?.endDate])
   const isTokyo = trip?.id === TOKYO_TRIP_ID
   const nav = allNav.filter(([id]) => id !== 'weather' || isTokyo)
+  const profiles = data?.profiles || {}
+  const myProfile = user ? profiles[user.id] : null
+  // 第一次登入還沒設定名字/頭貼時，自動跳出設定視窗（只跳一次，可關閉）
+  useEffect(() => {
+    if (user && data && !profiles[user.id] && !profilePrompted.current) {
+      profilePrompted.current = true
+      setProfileOpen(true)
+    }
+  }, [user?.id, !!data])
 
   // 切換行程（或改日期）時，選取日重置為該行程第一天
   useEffect(() => {
@@ -89,6 +107,11 @@ export default function App() {
     setTripForm(null)
     setToast('行程資料已更新')
   }
+  function handleSaveProfile(profile) {
+    update({ ...data, profiles: { ...profiles, [user.id]: profile } })
+    setProfileOpen(false)
+    setToast('個人檔案已儲存 ♡')
+  }
   function handleDeleteTrip() {
     if (data.trips.length <= 1) { setToast('至少要保留一個行程'); return }
     if (!window.confirm(`確定要刪除行程「${trip.title}」嗎？裡面的行程、情報、記帳和備忘都會一起刪除，無法復原。`)) return
@@ -127,13 +150,15 @@ export default function App() {
       <nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}}><Icon size={18}/><span>{label}</span>{page===id&&<i/>}</button>)}</nav>
       <div className="sidebar-bottom">
         <div className="travelers"><Users size={16}/><span>TRAVEL BUDDIES</span></div>
-        <div className="avatars">{trip.members.map(name=><span key={name} title={name}>{name.slice(0,1)}</span>)}</div>
+        {Object.keys(profiles).length
+          ? <div className="profile-list">{Object.entries(profiles).map(([id,profile])=><div className="profile-chip" key={id}><Avatar profile={profile} size={28}/><span>{profile.name || '未命名'}</span></div>)}</div>
+          : <div className="avatars">{trip.members.map(name=><span key={name} title={name}>{name.slice(0,1)}</span>)}</div>}
         <p>{trip.members.join('・')}的旅行<br/>把想去的地方都收藏起來。</p>
       </div>
     </aside>
     {menuOpen&&<div className="scrim" onClick={()=>setMenuOpen(false)}/>}
     <main className="main">
-      <header className="topbar"><button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
+      <header className="topbar"><button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status"><span/> {hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name || '設定名字'}</span></button><button className="login-btn" onClick={()=>signOut()}><LogOut size={15}/> 登出</button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
       <div className="content" key={trip.id}>
         {page==='home'&&<Home trip={trip} dates={dates} setPage={setPage}/>}
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate}/>}
@@ -151,7 +176,64 @@ export default function App() {
       onClose={()=>setTripForm(null)}
       onSubmit={tripForm.mode==='edit' ? handleEditTrip : handleCreateTrip}
     />}
+    {profileOpen&&user&&<ProfileModal
+      user={user}
+      initial={myProfile}
+      onClose={()=>setProfileOpen(false)}
+      onSubmit={handleSaveProfile}
+    />}
     {toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
+  </div>
+}
+
+function ProfileModal({user,initial,onClose,onSubmit}) {
+  const googleName = user.user_metadata?.full_name || user.user_metadata?.name || ''
+  const googleAvatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || ''
+  const [name,setName] = useState(initial?.name || googleName)
+  const [avatar,setAvatar] = useState(initial?.avatar || '🐰')
+  const [error,setError] = useState('')
+  function submit(e) {
+    e.preventDefault()
+    if (!name.trim()) { setError('請填名字'); return }
+    onSubmit({ name: name.trim().slice(0,30), avatar })
+  }
+  function onPhoto(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const img = new Image()
+    img.onload = () => {
+      // 縮小到 160x160 再存，避免把整包資料撐太大
+      const canvas = document.createElement('canvas')
+      canvas.width = 160; canvas.height = 160
+      const side = Math.min(img.width, img.height)
+      canvas.getContext('2d').drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, 160, 160)
+      setAvatar(canvas.toDataURL('image/jpeg', 0.85))
+      URL.revokeObjectURL(img.src)
+    }
+    img.onerror = () => setError('這張照片讀不進來，換一張試試')
+    img.src = URL.createObjectURL(file)
+  }
+  return <div className="modal-scrim" onClick={onClose}>
+    <form className="modal panel profile-modal" onClick={e=>e.stopPropagation()} onSubmit={submit}>
+      <div className="panel-head"><div><div className="eyebrow">YOUR PROFILE</div><h3>設定名字和頭貼</h3></div><button type="button" className="icon-button" onClick={onClose} aria-label="關閉"><X size={17}/></button></div>
+      <div className="profile-preview"><Avatar profile={{name,avatar}} size={72}/><div><b>{name.trim() || '你的名字'}</b><small>大家會在網站上看到這個名字和頭貼</small></div></div>
+      <label>名字<input value={name} onChange={e=>setName(e.target.value)} placeholder="例如：小涵" maxLength={30} required/></label>
+      <label>選一個頭貼</label>
+      <div className="avatar-grid">
+        {AVATAR_CHOICES.map(choice=><button key={choice} type="button" className={avatar===choice?'avatar-choice selected':'avatar-choice'} onClick={()=>setAvatar(choice)} aria-label={`頭貼 ${choice}`}>{choice}</button>)}
+        {googleAvatar&&<button type="button" className={avatar===googleAvatar?'avatar-choice photo selected':'avatar-choice photo'} onClick={()=>setAvatar(googleAvatar)} title="用 Google 頭貼"><img src={googleAvatar} alt="Google 頭貼" referrerPolicy="no-referrer"/></button>}
+        <label className={isImageAvatar(avatar)&&avatar!==googleAvatar?'avatar-choice photo selected upload':'avatar-choice upload'} title="上傳自己的照片">
+          {isImageAvatar(avatar)&&avatar!==googleAvatar?<img src={avatar} alt="上傳的頭貼"/>:<Camera size={18}/>}
+          <input type="file" accept="image/*" onChange={onPhoto} hidden/>
+        </label>
+      </div>
+      <p className="form-hint">最後一個是上傳自己的照片{googleAvatar?'，倒數第二個是你的 Google 頭貼':''}。之後隨時點右上角自己的頭貼就能改。</p>
+      {error&&<p className="form-error">{error}</p>}
+      <div className="modal-actions">
+        <button type="button" className="outline-btn" onClick={onClose}>先不要</button>
+        <button type="submit" className="primary-btn"><CheckCircle2 size={15}/> 儲存</button>
+      </div>
+    </form>
   </div>
 }
 
