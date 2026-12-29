@@ -470,3 +470,82 @@ footer::after{content:" ✦ ♡";letter-spacing:4px}
   .bottom-nav-item.active .bottom-nav-icon{background:linear-gradient(180deg,#ffb9d2,#ff8fb8);color:#fff;box-shadow:0 4px 0 #e56b96;transform:translateY(-3px) scale(1.06)}
   .bottom-nav-item:active{transform:scale(.92)}
 }
+
+/* ============================================================
+   配色調整（使用者選：粉色只留重點，其他清爽一點）
+   大面積改奶油白／白，粉色保留在主要按鈕、選中狀態、
+   愛心、小羊與小標籤等重點處。
+   ============================================================ */
+:root{
+  --shadow-soft:0 10px 28px rgba(120,90,80,.08),0 2px 8px rgba(120,90,80,.05);
+  --shadow-lift:0 16px 34px rgba(120,90,80,.13),0 4px 12px rgba(120,90,80,.08);
+  --line:#efe6e0;
+}
+html{scrollbar-color:#e8d5cd #fffdf8}
+body{
+  background:
+    radial-gradient(circle at 12% 8%,#fff3e8 0 90px,transparent 91px),
+    radial-gradient(circle at 88% 14%,#fdf0e6 0 70px,transparent 71px),
+    linear-gradient(165deg,#fffdf8,#fffaf3 55%,#fffdf8);
+}
+/* 側邊欄與頂欄：白底、暖灰線 */
+.sidebar{background:#fff;box-shadow:14px 0 34px rgba(120,90,80,.07)}
+.sidebar::after{background:radial-gradient(circle at 0 50%,#fff 12px,transparent 13px) 0 0/14px 30px repeat-y}
+.topbar{background:rgba(255,255,255,.9);border-bottom:2px solid var(--line)}
+.sidebar-bottom{border-top-color:var(--line)}
+.brand small{color:#c4a49a}
+.trip-chip{background:#fffaf3;border:2px dashed #ecd9cf;color:#a9765f}
+.crumb{color:#c2aca2}.crumb b{color:var(--ink)}
+/* 導覽：平常清爽，選中才粉 */
+.nav-item{color:#9a8a84}
+.nav-item:hover{background:#fff6ee;color:var(--pink-600)}
+.nav-item.active{background:linear-gradient(90deg,#ffeef4,#fff7fa);box-shadow:inset 0 0 0 2px var(--pink-200),0 6px 14px rgba(229,107,150,.14)}
+.icon-button:hover,.hamburger:hover,.mobile-close:hover,.text-link:hover,.maps-link:hover,.item-link:hover{background:#fff0f4}
+/* 卡片與面板：白底暖灰邊，hover 才透一點粉 */
+.panel,.stat-card{border:2px solid var(--line);background:#fff}
+.stat-card:hover,.saved-link:hover,.place-row:hover,.weather-day:hover,.timeline-card:hover,.split-card:hover,.transaction:hover{border-color:var(--pink-300)}
+.timeline-card{border-color:var(--line)}
+.weather-day{border-color:var(--line)}
+.weather-day.focus-day{border-color:var(--pink-300);background:#fff7fa}
+.expense-total,.highlight-panel,.weather-note,.profile-preview{background:linear-gradient(135deg,#fffaf3,#fff6ea);border:2px solid #f3e4d6}
+.empty-state{border:2px dashed #ecd9cf;background:#fffdf8}
+.map-placeholder{border-color:var(--line);background-color:#fbf7f2}
+.note-card{background:linear-gradient(165deg,#fffdf8,#fff6ee);border-color:#f3e4d6}
+/* 輸入框：暖灰邊，focus 才粉 */
+.trip-switcher select,.add-panel input,.add-panel select,.add-panel textarea,
+.link-form input,.link-form select,.link-form textarea,.note-form textarea,
+.modal input,.modal textarea,.inline-label select,.add-itinerary-row select,
+.access-member,.access-check{border-color:#eadfd8;background:#fffdfb}
+.access-check:has(input:checked){background:#fff0f4;border-color:var(--pink-400)}
+/* 次要按鈕：白底暖灰邊，粉只在文字與 hover */
+.login-btn,.outline-btn,.profile-btn,.filter-chip,.like-btn,.quick-links button,
+.trip-switcher-actions button,.access-btn{
+  border-color:#eadfd8;background:#fff;color:#a9765f;
+  box-shadow:0 3px 0 #f0e2d8,0 7px 16px rgba(120,90,80,.07);
+}
+.login-btn:hover,.outline-btn:hover,.profile-btn:hover,.filter-chip:hover,.like-btn:hover,
+.quick-links button:hover,.trip-switcher-actions button:hover,.access-btn:hover{
+  border-color:var(--pink-300);background:#fff7fa;color:var(--pink-600);
+  box-shadow:0 5px 0 var(--pink-200),0 12px 22px rgba(229,107,150,.16);
+}
+.invite-btn{background:#fff!important;border-color:var(--pink-300)!important;color:var(--pink-600)!important}
+.invite-btn:hover{background:#fff0f4!important}
+/* 小標籤：奶油底，粉字 */
+.tag,.count-badge,.status-tag.candidate,.filter-chip span,.place-group-title span{background:#fff3e8;color:#b0724f}
+.date-pill{border-color:var(--line)}
+/* Hero：奶油白為主，右側留一抹淡粉 */
+.hero{background:linear-gradient(135deg,#fffaf3 0%,#fffdf8 50%,#fff6ea 100%)}
+.hero-art{background:linear-gradient(160deg,#ffe9f1,#fff3f6 60%,#fff6ea)}
+.mountain.back{border-bottom-color:#f6ddd2}.mountain.front{border-bottom-color:#eec9bb}
+.hero-tags span{box-shadow:0 6px 14px rgba(120,90,80,.10)}
+/* 登入與載入：奶油白 */
+.login-screen{background:radial-gradient(circle,#f3ddd2 1.2px,transparent 1.3px) 0 0/26px 26px,linear-gradient(160deg,#fffaf3,#fffdf8 55%,#fff6ea)}
+.login-card{box-shadow:0 26px 54px rgba(120,90,80,.16)}
+.loading{background:linear-gradient(160deg,#fffaf3,#fffdf8)}
+.modal{box-shadow:0 28px 60px rgba(120,90,80,.25)}
+footer{color:#c4a49a}
+/* 手機底部導覽：白底，選中才粉 */
+@media(max-width:860px){
+  .bottom-nav{background:#fff;border:2px solid var(--line);box-shadow:0 10px 28px rgba(120,90,80,.14),inset 0 1px 0 #fff}
+  .bottom-nav-item{color:#a08b82}
+}
