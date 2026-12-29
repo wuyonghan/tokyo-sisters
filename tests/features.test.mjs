@@ -237,3 +237,61 @@ test('行李勾選記錄 doneBy、取消清掉；個人進度獨立', () => {
   assert.equal(normalizePacking([{ label: 'x', done: true, doneBy: 'u1' }])[0].doneBy, 'u1')
   assert.equal('doneBy' in normalizePacking([{ label: 'x', done: false, doneBy: 'u1' }])[0], false)
 })
+
+import { setPackingAssignee, packingItemDone, flightWarning } from '../src/lib/features.js'
+
+test('共用行李指定負責人：單人只有本人勾算完成、換人重置、舊資料 assignee null', () => {
+  const members = ['u1', 'u2', 'u3']
+  let list = normalizePacking([{ id: 'a', label: '轉接頭' }, { id: 'b', label: '雨傘', done: true, doneBy: 'u2' }])
+  assert.equal(list[0].assignee, null)
+  list = setPackingAssignee(list, 'b', 'u1')
+  assert.equal(list[1].assignee, 'u1')
+  assert.equal(list[1].done, false) // 換人重置舊勾選
+  assert.equal('doneBy' in list[1], false)
+  // 別人勾不動、本人勾才完成
+  assert.equal(togglePackingItem(list, 'b', 'u2', members)[1].done, false)
+  const checked = togglePackingItem(list, 'b', 'u1', members)
+  assert.equal(packingItemDone(checked[1], members), true)
+  assert.deepEqual(packingListProgress(checked, members), { done: 1, total: 2, percent: 50 })
+  // 改回未指定
+  assert.equal(setPackingAssignee(checked, 'b', null)[1].assignee, null)
+})
+
+test('共用行李大家都要帶：各自勾、全員勾完才算進度', () => {
+  const members = ['u1', 'u2', 'u3']
+  let list = setPackingAssignee(normalizePacking([{ id: 'a', label: '護照' }]), 'a', 'all')
+  list = togglePackingItem(list, 'a', 'u1', members)
+  assert.deepEqual(list[0].doneByList, ['u1'])
+  assert.equal(packingItemDone(list[0], members), false)
+  assert.deepEqual(packingListProgress(list, members), { done: 0, total: 1, percent: 0 })
+  list = togglePackingItem(list, 'a', 'u2', members)
+  list = togglePackingItem(list, 'a', 'u3', members)
+  assert.equal(packingItemDone(list[0], members), true)
+  assert.equal(list[0].done, true)
+  // 有人取消 → 又變未完成
+  list = togglePackingItem(list, 'a', 'u2', members)
+  assert.equal(packingItemDone(list[0], members), false)
+  assert.deepEqual(list[0].doneByList, ['u1', 'u3'])
+  // normalize 相容 doneByList
+  assert.deepEqual(normalizePacking(list)[0].doneByList, ['u1', 'u3'])
+})
+
+test('飛機限制提醒：關鍵字命中與不誤報', () => {
+  assert.match(flightWarning('行動電源').text, /隨身/)
+  assert.match(flightWarning('行動電源（隨身攜帶）').text, /100Wh/)
+  assert.match(flightWarning('藍牙耳機充電盒').text, /隨身/)
+  assert.match(flightWarning('化妝水 200ml').text, /100ml/)
+  assert.match(flightWarning('保養品與防曬').text, /100ml/)
+  assert.match(flightWarning('剪刀').text, /託運/)
+  assert.match(flightWarning('水果刀').text, /託運/) // 不是檢疫
+  assert.match(flightWarning('打火機').text, /限 1 個/)
+  assert.match(flightWarning('定型液').text, /易燃/)
+  assert.match(flightWarning('梅酒').text, /託運/)
+  assert.match(flightWarning('牛肉乾').text, /檢疫/)
+  assert.match(flightWarning('電子菸').text, /隨身/)
+  assert.match(flightWarning('暖暖包').text, /確認/)
+  assert.equal(flightWarning('護照'), null)
+  assert.equal(flightWarning('耳機'), null)
+  assert.equal(flightWarning('酒杯'), null)
+  assert.equal(flightWarning(''), null)
+})

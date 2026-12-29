@@ -1478,3 +1478,24 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
 .packing-tabs button.active{background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(221,107,120,.14)}
 .packing-done-by{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft);flex-shrink:0}
 .packing-done-by img,.packing-done-by i{width:22px;height:22px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#f9dde4;font-style:normal;font-size:12px}
+
+/* 行李：指定負責人＋飛機限制提醒 */
+.packing-row{flex-wrap:wrap}
+.packing-label{display:flex;flex-direction:column;gap:4px;min-width:140px}
+.packing-warn{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#b26a1b;background:#fdf3e3;border-radius:8px;padding:2px 8px;width:fit-content;line-height:1.5}
+.packing-row.done .packing-warn{text-decoration:none}
+.packing-warn-hint{flex-basis:100%;display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:#b26a1b;background:#fdf3e3;border-radius:10px;padding:8px 12px}
+.packing-assignee{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;color:var(--pink-600)}
+.packing-assignee img,.packing-assignee i{width:22px;height:22px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#f9dde4;font-style:normal;font-size:12px}
+.packing-assignee select{border:1px solid #f0d9de;border-radius:999px;background:#fff7f9;color:var(--ink-soft);font-size:12px;padding:6px 8px;min-height:32px;outline:none;cursor:pointer}
+.packing-assignee select:focus{border-color:var(--pink-400)}
+.packing-check:disabled{opacity:.35;cursor:not-allowed}
+.packing-all-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.packing-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #f0d9de;background:#fff;border-radius:999px;padding:3px 9px 3px 3px;font-size:12px;color:var(--ink-soft);cursor:pointer;min-height:28px}
+.packing-chip img,.packing-chip i{width:20px;height:20px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#f9dde4;font-style:normal;font-size:11px}
+.packing-chip.has{background:#f9dde4;color:var(--pink-600);border-color:var(--pink-300);font-weight:700}
+.packing-chip:disabled{cursor:default;opacity:.75}
+.packing-all-chips em{font-style:normal;font-size:12px;color:var(--ink-soft)}
+@media (max-width:560px){.packing-assignee select{max-width:118px}}
+.packing-label{min-width:0;flex:1 1 120px}
+.packing-assignee select{max-width:112px}

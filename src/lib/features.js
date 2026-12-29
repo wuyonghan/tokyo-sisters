@@ -96,16 +96,26 @@ export const DEFAULT_PERSONAL_PACKING = [
   ['換洗衣物', '衣物'], ['睡衣', '衣物']
 ].map(([label, category], i) => ({ id: `pack-mine-${i}`, label, category, done: false }))
 
+// assignee：userId（指定某人帶）| 'all'（大家都要帶）| null（未指定，舊資料預設）
+// doneByList：勾過的人（'all' 時各自勾）；doneBy 保留給舊版相容（= 清單第一人）
 function normalizePackingItems(packing) {
   return packing
     .filter(x => x && typeof x === 'object' && String(x.label || '').trim())
-    .map((x, i) => ({
-      id: String(x.id || `pack-${i}`),
-      label: String(x.label).trim(),
-      category: PACKING_CATEGORIES.includes(x.category) ? x.category : '其他',
-      done: Boolean(x.done),
-      ...(x.done && x.doneBy ? { doneBy: String(x.doneBy) } : {})
-    }))
+    .map((x, i) => {
+      const assignee = typeof x.assignee === 'string' && x.assignee.trim() ? x.assignee.trim() : null
+      const doneByList = [...new Set([
+        ...(Array.isArray(x.doneByList) ? x.doneByList : []),
+        ...(x.done && x.doneBy ? [x.doneBy] : [])
+      ].filter(v => typeof v === 'string' && v))]
+      return {
+        id: String(x.id || `pack-${i}`),
+        label: String(x.label).trim(),
+        category: PACKING_CATEGORIES.includes(x.category) ? x.category : '其他',
+        done: Boolean(x.done),
+        assignee,
+        ...(doneByList.length ? { doneByList, doneBy: doneByList[0] } : {})
+      }
+    })
 }
 
 // 共用 packing 為 null/undefined（舊資料）→ 預設清單；陣列（包含空陣列）→ 照用
@@ -142,23 +152,88 @@ export function withPersonalPacking(trip, userId, next) {
   }
 }
 
-export function packingListProgress(list) {
+// 勾過的人（新 doneByList ＋舊 doneBy 相容）
+export function packingDoneBy(item) {
+  return [...new Set([
+    ...(Array.isArray(item?.doneByList) ? item.doneByList : []),
+    ...(item?.done && item?.doneBy ? [item.doneBy] : [])
+  ].filter(v => typeof v === 'string' && v))]
+}
+
+// 完成判斷：'all' 要全員都勾；指定單人要本人勾；未指定任一人勾（既有行為）
+export function packingItemDone(item, memberIds = []) {
+  const members = (Array.isArray(memberIds) ? memberIds : []).filter(Boolean)
+  const by = packingDoneBy(item)
+  if (item?.assignee === 'all') {
+    return members.length ? members.every(id => by.includes(id)) : Boolean(item.done)
+  }
+  if (item?.assignee) return by.includes(item.assignee) || (item.done && !by.length)
+  return Boolean(item?.done)
+}
+
+export function packingListProgress(list, memberIds = []) {
   const items = Array.isArray(list) ? list : []
-  const done = items.filter(x => x.done).length
+  const done = items.filter(x => packingItemDone(x, memberIds)).length
   return { done, total: items.length, percent: items.length ? Math.round((done / items.length) * 100) : 0 }
 }
 
-export function packingProgress(packing) {
-  return packingListProgress(normalizePacking(packing))
+export function packingProgress(packing, memberIds = []) {
+  return packingListProgress(normalizePacking(packing), memberIds)
 }
 
-// 勾選切換：勾起來記錄是誰勾的（doneBy），取消勾選清掉
-export function togglePackingItem(list, itemId, userId) {
+// 勾選切換：
+// - 'all'：切換自己在 doneByList，全員勾完 done 才 true
+// - 指定單人：只有本人能勾（別人按了不變，避免假完成）
+// - 未指定：任一人勾算完成，記錄 doneBy，取消清掉
+export function togglePackingItem(list, itemId, userId, memberIds = []) {
   return (list || []).map(x => {
     if (x.id !== itemId) return x
-    if (x.done) { const { doneBy, ...rest } = x; return { ...rest, done: false } }
-    return { ...x, done: true, ...(userId ? { doneBy: userId } : {}) }
+    const by = packingDoneBy(x)
+    if (x.assignee === 'all') {
+      if (!userId) return x
+      const next = by.includes(userId) ? by.filter(id => id !== userId) : [...by, userId]
+      const members = (Array.isArray(memberIds) ? memberIds : []).filter(Boolean)
+      const done = members.length ? members.every(id => next.includes(id)) : next.length > 0
+      const { doneBy, doneByList, ...rest } = x
+      return { ...rest, done, ...(next.length ? { doneByList: next, doneBy: next[0] } : {}) }
+    }
+    if (x.assignee && userId && x.assignee !== userId) return x
+    if (x.done) { const { doneBy, doneByList, ...rest } = x; return { ...rest, done: false } }
+    const who = x.assignee || userId
+    return { ...x, done: true, ...(who ? { doneByList: [who], doneBy: who } : {}) }
   })
+}
+
+// 指定負責人（userId | 'all' | null）；換人就重置勾選，避免舊勾選算新負責人完成
+export function setPackingAssignee(list, itemId, assignee) {
+  const next = typeof assignee === 'string' && assignee.trim() ? assignee.trim() : null
+  return (list || []).map(x => {
+    if (x.id !== itemId) return x
+    const { doneBy, doneByList, ...rest } = x
+    return { ...rest, assignee: next, done: false }
+  })
+}
+
+// ---------- 飛機／入境限制提醒（關鍵字比對，精簡一句，不硬擋） ----------
+const FLIGHT_WARNING_RULES = [
+  { re: /行動電源|充電寶|鋰電池|power\s?bank/i, text: '只能隨身、不能託運；每人最多 2 個、100Wh 以下' },
+  { re: /電子菸|電子煙|加熱菸|加熱煙|iqos|vape/i, text: '只能隨身、不能託運，注意日本規定' },
+  { re: /藍牙耳機|耳機充電盒|充電盒|airpods/i, text: '充電盒隨身攜帶，不要託運' },
+  { re: /肉乾|香腸|臘肉|火腿|肉鬆|肉類|牛肉|豬肉|雞肉|鴨肉|水果|蘋果|香蕉|橘子|柳橙|種子|植物|盆栽|土壤/, not: /刀/, text: '入境日本檢疫禁止／限制，別帶' },
+  { re: /剪刀|美工刀|水果刀|菜刀|刀具|刀片|瑞士刀|指甲剪|開瓶器/, text: '尖銳物不能隨身，放託運' },
+  { re: /打火機|火柴/, text: '隨身限 1 個、不能託運（依航空公司）' },
+  { re: /髮膠|定型液|定型噴霧|殺蟲劑|噴霧罐|瓦斯罐|卡式瓦斯/, text: '易燃噴霧不能隨身，託運也限量' },
+  { re: /酒精|啤酒|紅酒|白酒|清酒|威士忌|燒酒|梅酒|高粱|伏特加|^酒$|酒類/, not: /酒杯/, text: '放託運，注意濃度與數量限制' },
+  { re: /暖暖包|自熱|加熱包|暖手寶/, text: '自熱／暖暖包可能被拒，出發前確認' },
+  { re: /液體|化妝水|乳液|香水|防曬|洗髮精|沐浴乳|卸妝|精華液|噴霧|髮油|指甲油|漱口水|藥水|乳霜|面霜/, text: '隨身每瓶 100ml 以下裝透明夾鏈袋，大的託運' },
+]
+export function flightWarning(label) {
+  const s = String(label || '').trim()
+  if (!s) return null
+  for (const rule of FLIGHT_WARNING_RULES) {
+    if (rule.re.test(s) && !(rule.not && rule.not.test(s))) return { text: rule.text }
+  }
+  return null
 }
 
 // ---------- 旅途模式／倒數 ----------

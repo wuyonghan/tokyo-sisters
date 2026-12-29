@@ -2,11 +2,12 @@
 import { useState, useEffect } from 'react'
 import {
   Plus, Trash2, Check, Navigation, MapPin, Clock3, ChevronRight, RotateCcw,
-  Type, Luggage, House, Pencil, LocateFixed, X
+  Type, Luggage, House, Pencil, LocateFixed, X, TriangleAlert, Users
 } from 'lucide-react'
 import {
   normalizePacking, packingListProgress, PACKING_CATEGORIES,
   personalPacking, withPersonalPacking, togglePackingItem,
+  setPackingAssignee, packingItemDone, packingDoneBy, flightWarning,
   initialNextIndex, mapsDirectionsUrl,
   normalizeLodging, lodgingPlace, suggestLodgingName, parseCoordinates, itemCoord, isValidCoord, canShowBigText
 } from './lib/features'
@@ -230,17 +231,34 @@ export function LodgingSettings({ trip, update, showBig }) {
   </div>
 }
 
-// ---------- 行李清單：個人（只有自己看得到）＋共用（全員同步） ----------
-function PackingSection({ list, save, userId, profiles, showDoneBy, emptyText }) {
-  const { done, total, percent } = packingListProgress(list)
+// ---------- 行李清單：個人（只有自己看得到）＋共用（全員同步、可指定負責人） ----------
+function AvatarMini({ profile, label }) {
+  const avatar = profile?.avatar || ''
+  return /^(https?:|data:image)/.test(avatar)
+    ? <img src={avatar} alt="" referrerPolicy="no-referrer"/>
+    : <i>{avatar || '♡'}</i>
+}
+
+function PackingSection({ list, save, userId, profiles, people = [], shared = false, emptyText }) {
+  const memberIds = people.map(p => p.id)
+  const { done, total, percent } = packingListProgress(list, memberIds)
   const [label, setLabel] = useState('')
   const [category, setCategory] = useState(PACKING_CATEGORIES[0])
+  const [assignee, setAssignee] = useState('')
+  const warn = flightWarning(label)
   function add(e) {
     e.preventDefault()
-    if (!label.trim()) return
-    save([...list, { id: uid(), label: label.trim(), category, done: false }])
+    const name = label.trim()
+    if (!name) return
+    const w = flightWarning(name)
+    if (w && !window.confirm(`⚠️ ${name}：${w.text}\n還是要加入嗎？`)) return
+    save([...list, {
+      id: uid(), label: name, category, done: false,
+      assignee: shared && assignee ? assignee : null
+    }])
     setLabel('')
   }
+  const personOf = id => people.find(p => p.id === id)
   return <>
     <div className="panel packing-progress">
       <div className="packing-progress-head"><span><Luggage size={17}/> 已準備 {done} / {total}</span><b>{percent}%</b></div>
@@ -252,26 +270,66 @@ function PackingSection({ list, save, userId, profiles, showDoneBy, emptyText })
       <select value={category} onChange={e => setCategory(e.target.value)} aria-label="分類">
         {PACKING_CATEGORIES.map(c => <option key={c}>{c}</option>)}
       </select>
+      {shared && <select value={assignee} onChange={e => setAssignee(e.target.value)} aria-label="誰要帶">
+        <option value="">未指定</option>
+        <option value="all">大家都要帶</option>
+        {people.map(p => <option key={p.id} value={p.id}>{p.label}帶</option>)}
+      </select>}
       <button className="primary-btn" disabled={!label.trim()}><Plus size={15}/> 加入</button>
+      {warn && <p className="packing-warn-hint"><TriangleAlert size={14}/> {warn.text}</p>}
     </form>
     {PACKING_CATEGORIES.map(cat => {
       const items = list.filter(x => x.category === cat)
       if (!items.length) return null
       return <div className="panel packing-group" key={cat}>
-        <h3>{cat}<span>{items.filter(x => x.done).length}/{items.length}</span></h3>
+        <h3>{cat}<span>{items.filter(x => packingItemDone(x, memberIds)).length}/{items.length}</span></h3>
         {items.map(item => {
-          const by = showDoneBy && item.done && item.doneBy ? profiles?.[item.doneBy] : null
-          return <div className={`packing-row ${item.done ? 'done' : ''}`} key={item.id}>
-            <button type="button" className="packing-check" aria-pressed={item.done} aria-label={item.done ? '取消勾選' : '勾選完成'}
-              onClick={() => save(togglePackingItem(list, item.id, userId))}>
-              {item.done && <Check size={15}/>}
+          const isDone = packingItemDone(item, memberIds)
+          const by = packingDoneBy(item)
+          const w = flightWarning(item.label)
+          const assigned = shared && item.assignee && item.assignee !== 'all' ? personOf(item.assignee) : null
+          const mineToCheck = !shared || !item.assignee || item.assignee === 'all' || item.assignee === userId
+          const checkedByMe = item.assignee === 'all' ? by.includes(userId) : isDone
+          const byPerson = shared && !item.assignee && by[0] ? personOf(by[0]) : null
+          return <div className={`packing-row ${isDone ? 'done' : ''}`} key={item.id}>
+            <button type="button" className="packing-check" aria-pressed={checkedByMe}
+              disabled={!mineToCheck}
+              aria-label={mineToCheck ? (checkedByMe ? '取消勾選' : '勾選完成') : `等${assigned?.label || '負責人'}帶`}
+              title={mineToCheck ? '' : `指定給${assigned?.label || '負責人'}帶，由本人勾`}
+              onClick={() => save(togglePackingItem(list, item.id, userId, memberIds))}>
+              {checkedByMe && <Check size={15}/>}
             </button>
-            <span className="packing-label">{item.label}</span>
-            {by && <span className="packing-done-by" title={`${displayName(by, '成員')} 勾的`}>
-              {/^(https?:|data:image)/.test(by.avatar || '')
-                ? <img src={by.avatar} alt="" referrerPolicy="no-referrer"/>
-                : <i>{by.avatar || displayName(by, '♡').slice(0, 1)}</i>}
-              {displayName(by, '成員')}
+            <span className="packing-label">{item.label}
+              {w && <small className="packing-warn"><TriangleAlert size={12}/> {w.text}</small>}
+              {shared && item.assignee === 'all' && <span className="packing-all-chips">
+                {people.map(p => {
+                  const has = by.includes(p.id)
+                  const canTap = p.id === userId || !memberIds.includes(userId)
+                  return <button type="button" key={p.id} disabled={!canTap}
+                    className={`packing-chip ${has ? 'has' : ''}`}
+                    title={has ? `${p.label}帶了` : `等${p.label}帶`}
+                    onClick={() => save(togglePackingItem(list, item.id, p.id, memberIds))}>
+                    <AvatarMini profile={p.profile} label={p.label}/>{p.label}{has && <Check size={12}/>}
+                  </button>
+                })}
+                <em>{by.filter(id => memberIds.includes(id)).length}/{people.length}</em>
+              </span>}
+            </span>
+            {shared && <span className="packing-assignee">
+              {item.assignee === 'all'
+                ? <Users size={16} aria-hidden="true"/>
+                : assigned && <AvatarMini profile={assigned.profile} label={assigned.label}/>}
+              <select value={item.assignee || ''} aria-label="指定誰要帶"
+                onChange={e => save(setPackingAssignee(list, item.id, e.target.value || null))}>
+                <option value="">未指定</option>
+                <option value="all">大家都要帶</option>
+                {people.map(p => <option key={p.id} value={p.id}>{p.label}帶</option>)}
+                {item.assignee && item.assignee !== 'all' && !assigned &&
+                  <option value={item.assignee}>{displayName(profiles?.[item.assignee], '成員')}帶</option>}
+              </select>
+            </span>}
+            {byPerson && <span className="packing-done-by" title={`${byPerson.label} 勾的`}>
+              <AvatarMini profile={byPerson.profile} label={byPerson.label}/>{byPerson.label}
             </span>}
             <button type="button" className="icon-button" aria-label="刪除"
               onClick={() => save(list.filter(x => x.id !== item.id))}><Trash2 size={14}/></button>
@@ -283,13 +341,21 @@ function PackingSection({ list, save, userId, profiles, showDoneBy, emptyText })
   </>
 }
 
-export function Packing({ trip, update, userId, profiles = {} }) {
+export function Packing({ trip, update, userId, profiles = {}, memberIds = [] }) {
   const [tab, setTab] = useState('mine')
   const myId = userId || 'local-me'
   const mine = personalPacking(trip, myId)
   const shared = normalizePacking(trip.packing)
+  // 成員：正式成員（memberIds+profiles）；本機模式只有自己時，用舊 members 名字 fallback
+  const legacyNames = (Array.isArray(trip.members) ? trip.members : []).filter(Boolean)
+  const people = memberIds.length > 1 || !legacyNames.length
+    ? (memberIds.length ? memberIds : [myId]).map(id => ({
+        id, label: id === myId ? '我' : displayName(profiles[id], '成員'), profile: profiles[id]
+      }))
+    : legacyNames.map(name => ({ id: name, label: name, profile: profiles[name] }))
+  const peopleIds = people.map(p => p.id)
   const mineP = packingListProgress(mine)
-  const sharedP = packingListProgress(shared)
+  const sharedP = packingListProgress(shared, peopleIds)
   return <>
     <div className="page-heading"><div><div className="eyebrow">PACKING LIST <span className="heading-hearts">♡ ✦ ♡</span></div><h1>行李</h1><p>我的自己看，共用大家一起。</p></div></div>
     <div className="packing-tabs" role="tablist" aria-label="行李清單切換">
@@ -301,7 +367,7 @@ export function Packing({ trip, update, userId, profiles = {} }) {
     {tab === 'mine'
       ? <PackingSection list={mine} userId={myId} profiles={profiles} emptyText="清單是空的，自己加吧。"
           save={next => update(withPersonalPacking(trip, myId, next))}/>
-      : <PackingSection list={shared} userId={myId} profiles={profiles} showDoneBy emptyText="清單是空的，大家一起加。"
+      : <PackingSection list={shared} userId={myId} profiles={profiles} people={people} shared emptyText="清單是空的，大家一起加。"
           save={next => update({ ...trip, packing: next })}/>}
   </>
 }
