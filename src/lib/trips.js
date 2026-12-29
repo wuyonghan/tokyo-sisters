@@ -4,7 +4,8 @@
 //          itinerary, links, places, expenses, notes, dayThemes, flightInfo? }
 // 舊 v1 payload（{ itinerary, links, places, expenses, notes }）自動遷移為
 // 第一個 trip（東京行），不遺失使用者資料；seed 合併只套用到東京 trip。
-import { mergeSeed, MEMBERS, normalizeDeletedSeedIds } from './seed.js'
+import { mergeSeed, MEMBERS, normalizeDeletedSeedIds, sanitizeLinkFields } from './seed.js'
+import { normalizeImportedBatches } from './import-batch.js'
 import { normalizeLodging } from './features.js'
 import { normalizeMemberUsers } from './inbox.js'
 import { normalizeMemberIds } from './members.js'
@@ -95,7 +96,8 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     exchangeRate: 0.21,
     lodging: null,
     memberUsers: {},
-    deletedSeedIds: []
+    deletedSeedIds: [],
+    importedBatches: []
   }
 }
 
@@ -119,15 +121,10 @@ export function normalizeTrip(trip) {
     endDate: base.endDate,
     members: base.members,
     itinerary: isObj(trip.itinerary) ? trip.itinerary : base.itinerary,
-    // 情報可帶自動抓取的 image/siteName；舊資料沒有這兩個欄位也相容，
-    // 不合法的 image 值直接移除，卡片就退回原本的連結圖示
-    links: asArray(trip.links).map(link => {
-      if (!isObj(link)) return link
-      const clean = { ...link }
-      if (clean.image !== undefined && !/^https?:\/\//i.test(String(clean.image)) && !/^data:image\/(png|jpeg|webp);base64,/i.test(String(clean.image))) delete clean.image
-      if (clean.siteName !== undefined && typeof clean.siteName !== 'string') delete clean.siteName
-      return clean
-    }),
+    // 情報可帶自動抓取的 image/siteName，匯入整理結果還帶 rating/reviewCount/
+    // lat/lng/imageSource；舊資料沒有這些欄位也相容，不合法的值直接移除該欄位
+    // （data URL 圖片保留，卡片退回連結圖示只發生在圖片值不合法時）
+    links: asArray(trip.links).map(link => (isObj(link) ? sanitizeLinkFields(link) : link)),
     places: asArray(trip.places),
     expenses: asArray(trip.expenses),
     notes: asArray(trip.notes),
@@ -147,7 +144,9 @@ export function normalizeTrip(trip) {
     // 正式成員 userId 清單（舊資料沒有 → []，顯示時以 access＋管理員補齊）
     memberIds: normalizeMemberIds(trip.memberIds),
     // 已刪除 seed 項目的 tombstone（刪掉不復活）
-    deletedSeedIds: normalizeDeletedSeedIds(trip.deletedSeedIds)
+    deletedSeedIds: normalizeDeletedSeedIds(trip.deletedSeedIds),
+    // 已匯入的整理結果批次（防重複匯入同一批）
+    importedBatches: normalizeImportedBatches(trip.importedBatches)
   }
 }
 

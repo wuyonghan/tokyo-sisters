@@ -170,6 +170,35 @@ export function withDeletedSeedIds(trip, ids) {
   return { ...trip, deletedSeedIds: next }
 }
 
+// 情報卡附加欄位清理（回傳新物件，不改原物件）：
+// image 只留 http(s) 或 data:image（自己上傳的圖）、siteName/imageSource 只留字串、
+// rating/reviewCount/lat/lng 轉成合法數字（匯入整理結果帶的評分與座標），不合法就移除該欄位。
+export function sanitizeLinkFields(link) {
+  if (!link || typeof link !== 'object') return link
+  const clean = { ...link }
+  if (clean.image !== undefined && !/^https?:\/\//i.test(String(clean.image)) && !/^data:image\/(png|jpeg|webp);base64,/i.test(String(clean.image))) delete clean.image
+  for (const field of ['siteName', 'imageSource']) {
+    if (clean[field] !== undefined && typeof clean[field] !== 'string') delete clean[field]
+  }
+  if (clean.rating !== undefined) {
+    const rating = Number(clean.rating)
+    if (Number.isFinite(rating) && rating > 0 && rating <= 5) clean.rating = rating
+    else delete clean.rating
+  }
+  if (clean.reviewCount !== undefined) {
+    const count = Number(clean.reviewCount)
+    if (Number.isFinite(count) && count >= 0) clean.reviewCount = Math.round(count)
+    else delete clean.reviewCount
+  }
+  for (const [field, max] of [['lat', 90], ['lng', 180]]) {
+    if (clean[field] === undefined) continue
+    const value = Number(clean[field])
+    if (Number.isFinite(value) && Math.abs(value) <= max) clean[field] = value
+    else delete clean[field]
+  }
+  return clean
+}
+
 // 把缺少的 seed 項目以 id 補進既有 payload，不刪除使用者資料。
 // - 舊範例 sample 與舊版預塞的候選行程（未修改者）移除
 // - links 補齊缺欄位（area/address/suggestedDate 等），likes 保留使用者已按的
@@ -203,14 +232,14 @@ export function mergeSeed(payload, members = MEMBERS) {
     const seed = seedLinksById.get(link.id)
     const filled = { ...link }
     if (seed) {
-      for (const field of ['title', 'category', 'note', 'by', 'area', 'address', 'suggestedDate', 'image', 'siteName']) {
-        if (filled[field] === undefined || filled[field] === '') filled[field] = seed[field]
+      for (const field of ['title', 'category', 'note', 'by', 'area', 'address', 'suggestedDate', 'image', 'siteName', 'imageSource', 'rating', 'reviewCount', 'lat', 'lng']) {
+        if ((filled[field] === undefined || filled[field] === '') && seed[field] !== undefined) filled[field] = seed[field]
       }
     }
-    if (filled.image !== undefined && !/^https?:\/\//i.test(String(filled.image)) && !/^data:image\/(png|jpeg|webp);base64,/i.test(String(filled.image))) delete filled.image
-    if (filled.siteName !== undefined && typeof filled.siteName !== 'string') delete filled.siteName
-    filled.likes = asArray(link.likes).filter(name => members.includes(name))
-    return filled
+    // 評分/座標/圖片來源等附加欄位保留（匯入的卡不在 seed 裡也一樣），只清不合法的值
+    const clean = sanitizeLinkFields(filled)
+    clean.likes = asArray(link.likes).filter(name => members.includes(name))
+    return clean
   })
   const existingLinkIds = new Set(existingLinks.map(item => item?.id))
   merged.links = [...initial.links.filter(item => !existingLinkIds.has(item.id) && !deleted.has(item.id)), ...existingLinks]

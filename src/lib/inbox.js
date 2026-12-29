@@ -216,8 +216,13 @@ export function guideNoteFromLink(link, id, created) {
   }
 }
 
+// 超商備忘（匯入整理結果的必買清單）：category「超商」+ tag 是超商名
+export function isConvenienceNote(note) {
+  return Boolean(note) && note.category === '超商'
+}
+
 export function isGuideNote(note) {
-  return Boolean(note) && (note.category === '攻略' || Boolean(note.url))
+  return Boolean(note) && !isConvenienceNote(note) && (note.category === '攻略' || Boolean(note.url))
 }
 
 // 把指定情報（預設全部攻略型）移到收藏備忘：notes 新增攻略卡、links 移除。
