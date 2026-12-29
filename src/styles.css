@@ -1302,3 +1302,42 @@ button:focus-visible,.avatar-choice:focus-visible,a:focus-visible,input:focus-vi
 @media(max-width:860px){.hero-cover-default{padding:0 18px 96px 0}}
 
 .trip-chip{letter-spacing:.05em}
+
+/* ============================================================
+   設計系統 tokens（見 workspace/tokyo-sisters/design-system.md）
+   8px 間距、柔和陰影、字級階梯、觸控目標 ≥44px
+   ============================================================ */
+:root{
+  --space-1:8px; --space-2:16px; --space-3:24px; --space-4:32px;
+  --space-5:40px; --space-6:48px; --space-7:64px;
+  --radius-sm:12px; --radius-md:16px; --radius-lg:20px;
+  --text-hero:44px; --text-h1:32px; --text-h2:20px; --text-h3:16px;
+  --text-body:14px; --text-small:12px;
+  --bg:#fdfbfb; --surface:#ffffff; --accent:#f0808c; --accent-deep:#dd6b78;
+}
+body{font-size:var(--text-body);background:var(--bg)}
+.content{padding:var(--space-6) var(--space-6) var(--space-7)}
+.page-heading{margin:0 0 var(--space-5)}
+.page-heading h1{font-size:var(--text-h1);line-height:1.3}
+.page-heading p{font-size:13px;line-height:1.7;margin-top:var(--space-1)}
+.section-title{margin:var(--space-6) 0 var(--space-2)}
+.section-title h2{font-size:var(--text-h2);line-height:1.4}
+.panel{padding:var(--space-3);border-radius:var(--radius-md)}
+.hero-cover-copy h1{font-size:var(--text-hero);line-height:1.25}
+.hero,.hero-cover{background:#f9dde4}
+.hero-art{background:#f3d9dc}
+.login-screen{background:#fdf8f8}
+.primary-btn,.outline-btn,.login-btn,.access-btn,.filter-chip,.date-pill,.mini-btn{
+  min-height:44px;border-radius:var(--radius-sm);
+}
+.mini-btn{padding:10px 14px}
+.quick-links button{min-height:48px;padding:var(--space-2)}
+.nav-item{min-height:44px}
+@media(max-width:860px){
+  .content{padding:var(--space-4) var(--space-3) 112px}
+  .page-heading h1{font-size:28px}
+  .hero-cover-copy h1{font-size:32px}
+  .panel{padding:var(--space-3)}
+  .bottom-nav-item{min-height:52px}
+  .icon-button{min-width:44px;min-height:44px}
+}
