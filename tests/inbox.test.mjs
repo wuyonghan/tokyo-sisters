@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  normalizeMemberUsers, canLike, memberForUser, assignMemberUser,
+  normalizeMemberUsers, canLike, memberForUser, assignMemberUser, autoMatchMember, claimMember,
   toggleLike, likeCount, canAddToItinerary
 } from '../src/lib/inbox.js'
 
@@ -54,4 +54,29 @@ test('既有 likes 邏輯不變：全員喜歡才可加入', () => {
   assert.equal(canAddToItinerary(link, MEMBERS), true)
   link = toggleLike(link, '盧')
   assert.equal(canAddToItinerary(link, MEMBERS), false)
+})
+
+test('autoMatchMember：名字相同或包含成員名字就自動綁定', () => {
+  assert.equal(autoMatchMember('吳', MEMBERS, {}), '吳')
+  assert.equal(autoMatchMember('吳小明', MEMBERS, {}), '吳')
+  assert.equal(autoMatchMember('小翁翁', MEMBERS, {}), '翁')
+  assert.equal(autoMatchMember('盧', MEMBERS, { '吳': 'u1' }), '盧')
+})
+
+test('autoMatchMember：拼音不猜、已綁定不搶、對不上回 null', () => {
+  assert.equal(autoMatchMember('yonghan wu', MEMBERS, {}), null)
+  assert.equal(autoMatchMember('吳小明', MEMBERS, { '吳': 'someone-else' }), null)
+  assert.equal(autoMatchMember('', MEMBERS, {}), null)
+  assert.equal(autoMatchMember(null, MEMBERS, {}), null)
+  assert.equal(autoMatchMember('陳小明', MEMBERS, {}), null)
+})
+
+test('claimMember：本人認領成功，已被綁或自己已綁不可搶', () => {
+  assert.deepEqual(claimMember({}, '吳', 'u1'), { '吳': 'u1' })
+  assert.deepEqual(claimMember(null, '翁', 'u2'), { '翁': 'u2' })
+  assert.equal(claimMember({ '吳': 'u1' }, '吳', 'u2'), null) // 已被別人認領
+  assert.equal(claimMember({ '吳': 'u1' }, '翁', 'u1'), null) // 自己已綁其他身分
+  assert.equal(claimMember({ '吳': 'u1' }, '吳', 'u1'), null) // 不可重複綁
+  assert.equal(claimMember({}, '', 'u1'), null)
+  assert.equal(claimMember({}, '吳', ''), null)
 })

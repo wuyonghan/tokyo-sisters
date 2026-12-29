@@ -8,7 +8,7 @@ import {
 import { hasSupabase, supabase, signInWithGoogle, signOut } from './lib/supabase'
 import { LAMB_IMAGE } from './lib/lamb-image'
 import { loadWorkspace, saveWorkspace, loadLocal, setActivePref } from './lib/storage'
-import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary, canLike, memberForUser, assignMemberUser, normalizeMemberUsers } from './lib/inbox'
+import { defaultDateForLink, defaultTimeForCategory, likeCount, canAddToItinerary, toggleLike, findAddedDate, addLinkToItinerary, canLike, memberForUser, assignMemberUser, normalizeMemberUsers, autoMatchMember, claimMember } from './lib/inbox'
 import { TOKYO_TRIP_ID, tripDates, parseMembers, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
 const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap })))
@@ -73,6 +73,7 @@ export default function App() {
   const [authChecked,setAuthChecked] = useState(!hasSupabase)
   const [loadError,setLoadError] = useState('')
   const profilePrompted = useRef(false)
+  const autoBindTried = useRef(new Set())
   const loadedForUser = useRef(null)
   // 即時同步防覆蓋：儲存中/編輯中先擱置遠端更新，結束後再補抓
   const dataRef = useRef(null)
@@ -185,6 +186,25 @@ export default function App() {
       setProfileOpen(true)
     }
   }, [user?.id, !!data])
+
+  // 身分自動辨認：profile 名字對得上成員名字就自動綁定（對不上的人到收集箱自己認領）
+  useEffect(() => {
+    if (!user || !data || data.legacy || !myProfile?.name) return
+    let changed = false
+    const trips = data.trips.map(t => {
+      const memberUsers = normalizeMemberUsers(t.memberUsers, t.members)
+      if (memberForUser(memberUsers, t.members, user.id)) return t
+      const key = `${user.id}:${t.id}:${myProfile.name}`
+      if (autoBindTried.current.has(key)) return t
+      autoBindTried.current.add(key)
+      const match = autoMatchMember(myProfile.name, t.members, memberUsers)
+      const claimed = match ? claimMember(memberUsers, match, user.id) : null
+      if (!claimed) return t
+      changed = true
+      return { ...t, memberUsers: claimed }
+    })
+    if (changed) update({ ...data, trips })
+  }, [user?.id, myProfile?.name, data])
 
   // 切換行程（或改日期）時，選取日重置為該行程第一天
   useEffect(() => {
@@ -331,7 +351,7 @@ export default function App() {
         {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText}/>}
         {page==='travel'&&<TravelMode trip={trip} dates={dates} showBig={setBigText} setPage={setPage}/>}
         {page==='weather'&&isTokyo&&<Weather/>}
-        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || null}/>}
+        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || null} profiles={profiles}/>}
         {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/></Suspense>}
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip}/>}
         {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip}/>}
@@ -434,21 +454,21 @@ function AccessModal({trips,profiles,access,myId,onClose,onSubmit}) {
           </div>)}
       <div className="identity-section">
         <div className="eyebrow">WHO IS WHO</div>
-        <h4>身分設定：設定誰是誰</h4>
-        <p className="form-hint">把每個成員名字指定給一位已登入的人（包含你自己）。設定後，情報收集箱的喜歡每個人只能按自己的，不能代按別人；還沒設定的人，喜歡按鈕會先鎖住。同一位登入者在同一個行程只能是一個身分，改選會自動解除舊的。</p>
+        <h4>身分設定（備用調整）</h4>
+        <p className="form-hint">平常不用設定：大家登入後，系統會用帳號名字自動辨認，對不上的會自己在情報收集箱認領身分，喜歡每個人只能按自己的。這裡是備用調整——有人認領錯了，才來這裡改或解除。同一位登入者在同一個行程只能是一個身分，改選會自動解除舊的。</p>
         {trips.map(trip=><div className="identity-trip" key={trip.id}>
           <b>{trip.title}</b>
           {trip.members.map(member=><label className="identity-row" key={member}>
             <span className="identity-member"><Heart size={15}/> {member}</span>
             <select value={identity[trip.id]?.[member] || ''} onChange={e=>setMemberUser(trip.id,member,e.target.value)} aria-label={`${trip.title}：${member} 是誰`}>
-              <option value="">尚未設定</option>
+              <option value="">尚未認領</option>
               {everyone.map(([id,profile])=><option key={id} value={id}>
                 {profile.name || '（還沒設定名字）'}{profile.email ? `（${profile.email}）` : ''}{id===myId ? ' · 你自己' : ''}
               </option>)}
             </select>
           </label>)}
         </div>)}
-        {!everyone.length&&<p className="form-hint">還沒有任何人登入過，先登入並設定名字後再回來設定身分。</p>}
+        {!everyone.length&&<p className="form-hint">還沒有任何人登入過，大家登入後會自動辨認或自己認領身分。</p>}
       </div>
       <div className="modal-actions">
         <button type="button" className="outline-btn" onClick={onClose}>取消</button>
@@ -641,7 +661,7 @@ function Weather() {
   </>;
 }
 
-function Inbox({trip,update,dates,showBig,userId}) {
+function Inbox({trip,update,dates,showBig,userId,profiles={}}) {
   const members=trip.members
   const memberUsers=normalizeMemberUsers(trip.memberUsers,members)
   const myMember=memberForUser(memberUsers,members,userId)
@@ -701,9 +721,14 @@ function Inbox({trip,update,dates,showBig,userId}) {
   }
   function del(id){update({...trip,links:links.filter(x=>x.id!==id)})}
   function toggle(link,member){
-    // 喜歡只能本人按：不是被設定的本人就直接擋下（不只靠按鈕 disabled）
+    // 喜歡只能本人按：不是本人就直接擋下（不只靠按鈕 disabled）
     if(!canLike(memberUsers,member,userId))return
     update({...trip,links:links.map(x=>x.id===link.id?toggleLike(x,member):x)})
+  }
+  function claim(member){
+    const claimed=claimMember(memberUsers,member,userId)
+    if(!claimed)return
+    update({...trip,memberUsers:claimed})
   }
   function addToItinerary(link){
     const date=dateChoice[link.id]||defaultDateForLink(link,{id:trip.id,dates})
@@ -712,11 +737,17 @@ function Inbox({trip,update,dates,showBig,userId}) {
   }
   return <><PageHeading eyebrow="COLLECT INSPIRATION" title="情報收集箱" desc={`先把想去的地方放在這裡。${members.length} 位成員都按喜歡後，按「加入行程」就會自動排進每日行程。`}/>
     {!userId
-      ?<div className="like-lock-note panel"><Lock size={16}/><span>喜歡只能本人按。請先用 Google 登入，登入後也只能按自己的那顆愛心喔。</span></div>
+      ?<div className="like-lock-note panel"><Lock size={16}/><span>喜歡只能本人按。請先用 Google 登入，登入後系統會認你的帳號，你只能按自己的那顆愛心喔。</span></div>
       :!myMember
-        ?<div className="like-lock-note panel"><Lock size={16}/><span>還沒設定身分，請管理員到「成員權限」設定誰是誰，設定後每個人只能按自己的喜歡。在那之前，愛心先鎖住不能按。</span></div>
+        ?(unassigned.length>0
+          ?<div className="claim-card panel">
+              <div className="claim-head"><Heart size={20}/><div><b>你是誰？</b><span>點一下你的名字，之後愛心就認你的帳號，只能按自己的喜歡。</span></div></div>
+              <div className="claim-row">{unassigned.map(member=><button key={member} type="button" className="claim-btn" onClick={()=>claim(member)}><Heart size={20} fill="none" strokeWidth={2.4}/>{member}</button>)}</div>
+              <small>認領後不能自己改喔，選錯的話請管理員在「成員權限」幫你調整。</small>
+            </div>
+          :<div className="like-lock-note panel"><Lock size={16}/><span>成員身分都已經被認領了。如果你是其中一位但認領錯了，請管理員在「成員權限」幫你調整。</span></div>)
         :unassigned.length>0
-          ?<div className="like-lock-note panel"><Heart size={16}/><span>你是「{myMember}」，只能按自己的愛心。{unassigned.join('、')} 還沒設定身分，請管理員到「成員權限」補設定，她們的愛心會先鎖住。</span></div>
+          ?<div className="like-lock-note panel"><Heart size={16}/><span>你是「{myMember}」，只能按自己的愛心。等 {unassigned.join('、')} 登入後認領身分，她們就能按喜歡了。</span></div>
           :null}
     <form className="panel link-form" onSubmit={add}><div className="eyebrow">DROP A LINK</div><h3>分享一個旅行情報</h3>
       <div className="form-row url-row"><input type="url" required value={url} onChange={e=>onUrlChange(e.target.value)} onPaste={onUrlPaste} placeholder="貼上網址 https://..."/><button type="button" className="outline-btn fetch-btn" onClick={fetchPreview} disabled={!url.trim()||preview.status==='loading'}><Sparkles size={14}/> {preview.status==='loading'?'抓取中…':'自動抓取'}</button><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類">{linkCategories.map(x=><option key={x}>{x}</option>)}</select></div>
@@ -739,14 +770,16 @@ function Inbox({trip,update,dates,showBig,userId}) {
           <div className="like-row">{members.map(member=>{
             const mine=canLike(memberUsers,member,userId)
             const liked=likes.includes(member)
+            const boundProfile=memberUsers[member]?profiles[memberUsers[member]]:null
             return <button key={member} type="button" disabled={!mine}
               className={`like-btn${liked?' liked':''}${mine?' mine':' locked'}`}
               onClick={()=>toggle(x,member)} aria-pressed={liked}
-              title={mine?'按你的喜歡':memberUsers[member]?'只有本人能按':'還沒設定身分，管理員設定後才能按'}
-              aria-label={mine?`${member}（你）${liked?'已喜歡，點一下取消':'按喜歡'}`:`${member}${liked?'已喜歡':''}，只有本人能按`}>
+              title={mine?'按你的喜歡':memberUsers[member]?'只有本人能按':'等本人登入後認領身分'}
+              aria-label={mine?`${member}（你）${liked?'已喜歡，點一下取消':'按喜歡'}`:`${member}${liked?'已喜歡':''}，${memberUsers[member]?'只有本人能按':'等本人認領'}`}>
               <Heart size={24} className="like-heart-icon" fill={liked?'currentColor':'none'} strokeWidth={2.4}/>
-              <span>{member}{mine?'（你）':''}</span>
-              {!mine&&<Lock size={13} className="like-lock-icon"/>}
+              {boundProfile&&<Avatar profile={boundProfile} size={26}/>}
+              <span className="like-btn-label"><span>{member}{mine?'（你）':''}</span>{!memberUsers[member]&&<small>等本人認領</small>}</span>
+              {!mine&&memberUsers[member]&&<Lock size={13} className="like-lock-icon"/>}
             </button>
           })}</div>
           <p className="like-only-note">喜歡只能本人按，不能代按別人喔</p>

@@ -111,8 +111,8 @@ export function addLinkToItinerary(trip, link, { date, time, id, members = MEMBE
 
 // ---------- 身分對應：誰是誰（喜歡只能本人按） ----------
 // memberUsers = { 成員名字: 登入者 userId }，存在 trip payload。
-// 未設定（舊資料沒有此欄位）→ {}，所有喜歡按鈕都不可按，
-// 等管理員在「成員權限」設定誰是誰。
+// 綁定方式：登入 profile 名字能對上成員名字就自動綁定，
+// 對不上時由本人到情報收集箱認領；管理員的「成員權限」只作備用調整。
 
 // 只保留該行程成員、值為非空字串的對應；同一位使用者只能對應一位成員（先出現的為準）
 export function normalizeMemberUsers(memberUsers, members = MEMBERS) {
@@ -155,4 +155,28 @@ export function assignMemberUser(memberUsers, member, userId) {
   }
   next[member] = userId
   return next
+}
+
+// 自動辨認：profile 名字與未綁定成員名字相同、或包含成員名字時回傳該成員。
+// 不做拼音猜測；多個候選無法分辨（同長度）時回傳 null，交給本人認領，避免誤綁。
+export function autoMatchMember(profileName, members = MEMBERS, memberUsers = {}) {
+  const name = typeof profileName === 'string' ? profileName.trim() : ''
+  if (!name) return null
+  const bound = normalizeMemberUsers(memberUsers, members)
+  const candidates = members.filter(member => member && !bound[member] && name.includes(member))
+  if (!candidates.length) return null
+  const exact = candidates.find(member => member === name)
+  if (exact) return exact
+  const longest = Math.max(...candidates.map(member => member.length))
+  const best = candidates.filter(member => member.length === longest)
+  return best.length === 1 ? best[0] : null
+}
+
+// 本人認領：把 userId 綁到成員。已被別人綁定、或自己已綁其他身分時回傳 null（不可搶、不可重複綁）。
+export function claimMember(memberUsers, member, userId) {
+  if (!member || !userId) return null
+  const current = memberUsers && typeof memberUsers === 'object' && !Array.isArray(memberUsers) ? memberUsers : {}
+  if (current[member]) return null
+  if (Object.values(current).includes(userId)) return null
+  return { ...current, [member]: userId }
 }
