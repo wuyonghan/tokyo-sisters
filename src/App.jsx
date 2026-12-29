@@ -955,7 +955,12 @@ function ImportModal({trip,onClose,onImport}) {
   async function parse(){
     let raw=text.trim()
     if(/^https?:\/\//.test(raw)){
-      try{ const r=await fetch(raw); if(!r.ok) throw new Error(r.status); raw=await r.text() }
+      try{
+        const r=await fetch('/api/fetch-json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:raw})})
+        const j=await r.json().catch(()=>null)
+        if(!r.ok||!j?.ok) throw new Error('fetch_failed')
+        raw=j.text
+      }
       catch{ setParsed(null); setError('這個網址抓不到內容，請確認連結，或直接貼 JSON 全文。'); return }
     }
     const result=parseImportBatch(raw)
