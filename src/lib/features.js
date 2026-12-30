@@ -1,32 +1,43 @@
 // 質感升級新增的純函式（匯率、座標、行李清單、旅途模式），方便測試。
 // 全部向後相容：舊資料沒有新欄位時給預設值，不 crash。
+import { countryOf, defaultRateForCurrency, formatMoney } from './countries.js'
 
 export const DEFAULT_EXCHANGE_RATE = 0.21 // 1 JPY = 0.21 TWD
 
-export function normalizeRate(rate) {
+// rate = 1 單位當地貨幣約多少台幣（越南盾 0.00125、美金 32 都合法）
+export function normalizeRate(rate, fallback = DEFAULT_EXCHANGE_RATE) {
   const n = Number(rate)
-  return Number.isFinite(n) && n > 0 && n < 10 ? n : DEFAULT_EXCHANGE_RATE
+  const fb = Number(fallback)
+  return Number.isFinite(n) && n > 0 && n < 1000 ? n
+    : (Number.isFinite(fb) && fb > 0 ? fb : DEFAULT_EXCHANGE_RATE)
 }
 
-export function expenseCurrency(expense) {
-  return expense?.currency === 'TWD' ? 'TWD' : 'JPY' // 舊支出沒有幣別欄位 → 日圓
+// 支出的幣別：存了什麼就是什麼（改國家不轉換舊帳）；舊支出沒欄位 → 當地貨幣（東京行=日圓）
+export function expenseCurrency(expense, localCurrency = 'JPY') {
+  const cur = String(expense?.currency || '').trim().toUpperCase()
+  return /^[A-Z]{3}$/.test(cur) ? cur : localCurrency
 }
 
-// 換算成台幣（結算基準）
-export function toTWD(amount, currency, rate = DEFAULT_EXCHANGE_RATE) {
+// 換算成台幣（結算基準）：台幣不換；當地貨幣用行程匯率；
+// 其他外幣（改國家前的舊帳）用該幣別近似匯率，不遺失金額。
+export function toTWD(amount, currency, rate = DEFAULT_EXCHANGE_RATE, localCurrency = 'JPY') {
   const n = Number(amount) || 0
-  return currency === 'TWD' ? n : n * normalizeRate(rate)
+  const cur = String(currency || localCurrency).toUpperCase()
+  if (cur === 'TWD') return n
+  if (cur === localCurrency) return n * normalizeRate(rate, defaultRateForCurrency(cur) ?? DEFAULT_EXCHANGE_RATE)
+  const approx = defaultRateForCurrency(cur)
+  return approx ? n * approx : n
 }
 
-export function expenseTWD(expense, rate) {
-  return toTWD(expense?.amount, expenseCurrency(expense), rate)
+export function expenseTWD(expense, rate, localCurrency = 'JPY') {
+  return toTWD(expense?.amount, expenseCurrency(expense, localCurrency), rate, localCurrency)
 }
 
-export const formatJPY = n => `¥${Math.round(Number(n) || 0).toLocaleString('ja-JP')}`
-export const formatTWD = n => `NT$${Math.round(Number(n) || 0).toLocaleString('zh-TW')}`
-export function formatExpense(expense, rate) {
-  const cur = expenseCurrency(expense)
-  return cur === 'TWD' ? formatTWD(expense.amount) : formatJPY(expense.amount)
+export const formatJPY = n => formatMoney(n, 'JPY')
+export const formatTWD = n => formatMoney(n, 'TWD')
+export { formatMoney }
+export function formatExpense(expense, rate, localCurrency = 'JPY') {
+  return formatMoney(expense?.amount, expenseCurrency(expense, localCurrency))
 }
 
 // ---------- 座標 ----------
@@ -300,9 +311,9 @@ export function setPackingAssignee(list, itemId, assignee) {
 // ---------- 飛機／入境限制提醒（關鍵字比對，精簡一句，不硬擋） ----------
 const FLIGHT_WARNING_RULES = [
   { re: /行動電源|充電寶|鋰電池|power\s?bank/i, text: '只能隨身、不能託運；每人最多 2 個、100Wh 以下' },
-  { re: /電子菸|電子煙|加熱菸|加熱煙|iqos|vape/i, text: '只能隨身、不能託運，注意日本規定' },
+  { re: /電子菸|電子煙|加熱菸|加熱煙|iqos|vape/i, text: '只能隨身、不能託運，注意當地規定', jpText: '只能隨身、不能託運，注意日本規定' },
   { re: /藍牙耳機|耳機充電盒|充電盒|airpods/i, text: '充電盒隨身攜帶，不要託運' },
-  { re: /肉乾|香腸|臘肉|火腿|肉鬆|肉類|牛肉|豬肉|雞肉|鴨肉|水果|蘋果|香蕉|橘子|柳橙|種子|植物|盆栽|土壤/, not: /刀/, text: '入境日本檢疫禁止／限制，別帶' },
+  { re: /肉乾|香腸|臘肉|火腿|肉鬆|肉類|牛肉|豬肉|雞肉|鴨肉|水果|蘋果|香蕉|橘子|柳橙|種子|植物|盆栽|土壤/, not: /刀/, text: '入境檢疫注意：肉類水果多半禁止／限制，別帶', jpText: '入境日本檢疫禁止／限制，別帶' },
   { re: /剪刀|美工刀|水果刀|菜刀|刀具|刀片|瑞士刀|指甲剪|開瓶器/, text: '尖銳物不能隨身，放託運' },
   { re: /打火機|火柴/, text: '隨身限 1 個、不能託運（依航空公司）' },
   { re: /髮膠|定型液|定型噴霧|殺蟲劑|噴霧罐|瓦斯罐|卡式瓦斯/, text: '易燃噴霧不能隨身，託運也限量' },
@@ -310,11 +321,13 @@ const FLIGHT_WARNING_RULES = [
   { re: /暖暖包|自熱|加熱包|暖手寶/, text: '自熱／暖暖包可能被拒，出發前確認' },
   { re: /液體|化妝水|乳液|香水|防曬|洗髮精|沐浴乳|卸妝|精華液|噴霧|髮油|指甲油|漱口水|藥水|乳霜|面霜/, text: '隨身每瓶 100ml 以下裝透明夾鏈袋，大的託運' },
 ]
-export function flightWarning(label) {
+export function flightWarning(label, countryCode = 'JP') {
   const s = String(label || '').trim()
   if (!s) return null
   for (const rule of FLIGHT_WARNING_RULES) {
-    if (rule.re.test(s) && !(rule.not && rule.not.test(s))) return { text: rule.text }
+    if (rule.re.test(s) && !(rule.not && rule.not.test(s))) {
+      return { text: countryOf(countryCode).code === 'JP' && rule.jpText ? rule.jpText : rule.text }
+    }
   }
   return null
 }
@@ -519,14 +532,14 @@ export function computeSettlements(totals) {
 }
 
 // 每人已付/應分攤（台幣）：resolveKey 把付款人/分攤值對應到 people 的 key
-export function expenseTotals(expenses, people, rate, resolveKey) {
+export function expenseTotals(expenses, people, rate, resolveKey, localCurrency = 'JPY') {
   const list = expenses || []
   return (people || []).map(person => ({
     key: person.key, name: person.label, profileId: person.profileId,
-    paid: list.filter(x => resolveKey(x.payer) === person.key).reduce((s, x) => s + expenseTWD(x, rate), 0),
+    paid: list.filter(x => resolveKey(x.payer) === person.key).reduce((s, x) => s + expenseTWD(x, rate, localCurrency), 0),
     share: list.reduce((s, x) => {
       const keys = [...new Set((x.split || []).map(resolveKey).filter(Boolean))]
-      return s + (keys.includes(person.key) ? expenseTWD(x, rate) / keys.length : 0)
+      return s + (keys.includes(person.key) ? expenseTWD(x, rate, localCurrency) / keys.length : 0)
     }, 0)
   }))
 }

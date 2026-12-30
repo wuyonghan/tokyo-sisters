@@ -14,10 +14,11 @@ import { displayName, effectiveMemberIds, approveMember, removeMember, likedById
 import { TOKYO_TRIP_ID, tripDates, createTrip, activeTrip, setActiveTrip, addTrip, updateTrip as replaceTrip, deleteTrip } from './lib/trips'
 import { Packing, TravelMode, BigTextOverlay, bigTextOf, resizeImageFile, todayLocal } from './extras'
 const TripMap = lazy(() => import('./trip-map').then(m => ({ default: m.TripMap })))
-import { normalizeRate, expenseCurrency, expenseTWD, formatJPY, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace, computeSettlements, expenseTotals, splitTextLinks, canShowBigText, timeOrderWarning } from './lib/features'
+import { normalizeRate, expenseCurrency, expenseTWD, formatMoney, formatTWD, formatExpense, countdownLabel, mapsDirectionsUrl, lodgingPlace, computeSettlements, expenseTotals, splitTextLinks, canShowBigText, timeOrderWarning } from './lib/features'
 import { findSpotImage, needsSpotImage, applyImageResult } from './lib/spot-images'
 import { detectMultiPlace, rowsToText, textToRows, splitLink } from './lib/split-places'
 import { withDeletedSeedIds } from './lib/seed'
+import { COUNTRIES, countryOf } from './lib/countries'
 
 const allNav = [
   ['home','首頁',House],['itinerary','行程',CalendarDays],['travel','旅途',Navigation],['weather','天氣',CloudSun],
@@ -25,7 +26,6 @@ const allNav = [
 ]
 const CATEGORY_ICONS = { '景點': Landmark, '餐廳': UtensilsCrossed, '甜點': CakeSlice, '購物': ShoppingBag, '體驗': Ticket, '交通': TrainFront, '攻略': BookOpen, '其他': Sparkles }
 const linkCategories = ['景點', '餐廳', '甜點', '購物', '體驗', '交通', '攻略', '其他']
-const money = n => `¥${Number(n || 0).toLocaleString('ja-JP')}`
 const uid = () => crypto.randomUUID?.() || String(Date.now() + Math.random())
 const WEEKDAYS = ['日','一','二','三','四','五','六']
 const weekdayOf = d => WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]
@@ -165,7 +165,7 @@ export default function App() {
   const trip = data ? activeTrip(data) : null
   const dates = useMemo(() => (trip ? tripDates(trip) : []), [trip?.id, trip?.startDate, trip?.endDate])
   const isTokyo = trip?.id === TOKYO_TRIP_ID
-  const nav = allNav.filter(([id]) => id !== 'weather' || isTokyo)
+  const nav = allNav
   const profiles = data?.profiles || {}
   const myProfile = user ? profiles[user.id] : null
   const isAdmin = !hasSupabase || Boolean(data?.isAdmin)
@@ -258,8 +258,7 @@ export default function App() {
     setData(next)
     setActivePref(user?.id, tripId)
     setSelectedDate(tripDates(nextTrip)[0] || null)
-    if (page === 'weather' && nextTrip.id !== TOKYO_TRIP_ID) setPage('home')
-    setMenuOpen(false)
+        setMenuOpen(false)
   }
   function handleCreateTrip(values) {
     const newTrip = createTrip({ ...values, creatorId: user?.id || 'local-me' }, uid())
@@ -276,6 +275,9 @@ export default function App() {
       title: values.title.trim(),
       subtitle: values.subtitle.trim(),
       destination: values.destination.trim(),
+      country: values.country,
+      // 改國家：匯率換成新國家近似值（已記帳不轉換，舊幣別用近似匯率結算）
+      exchangeRate: values.country !== trip.country ? countryOf(values.country).defaultExchangeRate : trip.exchangeRate,
       startDate: values.startDate,
       endDate: values.endDate
     })
@@ -348,7 +350,7 @@ export default function App() {
       <div className="trip-switcher">
         <label>目前行程
           <select value={trip.id} onChange={e=>switchTrip(e.target.value)} aria-label="切換行程">
-            {data.trips.map(t=><option key={t.id} value={t.id}>{t.title}（{shortDate(t.startDate)}–{shortDate(t.endDate)}）</option>)}
+            {data.trips.map(t=><option key={t.id} value={t.id}>{countryOf(t.country).flag} {t.title}（{shortDate(t.startDate)}–{shortDate(t.endDate)}）</option>)}
           </select>
         </label>
         {isAdmin&&<div className="trip-switcher-actions">
@@ -359,7 +361,7 @@ export default function App() {
         {canManageAccess&&<button type="button" className="access-btn" onClick={()=>{setAccessOpen(true);setMenuOpen(false)}}><ShieldCheck size={13}/> 成員權限</button>}
         <button type="button" className="access-btn invite-btn" onClick={inviteFriends}><UserPlus size={13}/> 邀請朋友</button>
       </div>
-      <div className="trip-chip"><span className="chip-dot"/> {rangeLabel(trip)}{trip.destination?` · ${trip.destination}`:''}</div>
+      <div className="trip-chip"><span className="chip-dot"/> {countryOf(trip.country).flag} {countryOf(trip.country).name} · {rangeLabel(trip)}{trip.destination?` · ${trip.destination}`:''}</div>
       <nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMenuOpen(false)}}><Icon size={18}/><span>{label}</span>{page===id&&<i/>}</button>)}</nav>
       <div className="sidebar-bottom">
         <div className="travelers"><Users size={16}/><span>TRAVEL BUDDIES</span></div>
@@ -373,11 +375,11 @@ export default function App() {
       <header className="topbar">{(canGoBack||page!=='home')&&<button type="button" className="back-btn" onClick={goBack} aria-label="返回上一頁"><ChevronLeft size={20}/><span>返回</span></button>}<button className="hamburger" onClick={()=>setMenuOpen(true)}><Menu/></button><div className="crumb">{(trip.destination||trip.title).toUpperCase()} / <b>{title.toUpperCase()}</b></div><div className="top-actions"><span className="sync-status" role="status"><span/> {saving?'儲存中…':hasSupabase?'雲端模式':'本機預覽'}</span>{user?<><button className="profile-btn" onClick={()=>setProfileOpen(true)} title="編輯名字和頭貼"><Avatar profile={myProfile} size={26}/><span>{myProfile?.name ? displayName(myProfile) : '設定名字'}</span></button><button className="login-btn logout-btn" onClick={()=>signOut()} aria-label="登出"><LogOut size={15}/><span>登出</span></button></>:<button className="login-btn" onClick={login}><LogIn size={15}/> Google 登入</button>}</div></header>
       <div className="content page-enter" key={`${trip.id}-${page}`}>
         {page==='home'&&<Home trip={trip} dates={dates} setPage={setPage} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles}/>}
-        {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={setBigText} notify={setToast} saving={saving}/>}
-        {page==='travel'&&<TravelMode trip={trip} dates={dates} showBig={setBigText} setPage={setPage}/>}
-        {page==='weather'&&isTokyo&&<Weather/>}
-        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText} userId={user?.id || (hasSupabase ? null : 'local-me')} memberIds={memberIds} profiles={memberProfiles} notify={setToast} canImport={isAdmin} saving={saving}/>}
-        {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={setBigText}/></Suspense>}
+        {page==='itinerary'&&<Itinerary trip={trip} update={updateCurrentTrip} dates={dates} selectedDate={selectedDate||dates[0]} setSelectedDate={setSelectedDate} showBig={d=>setBigText({...d,country:trip.country})} notify={setToast} saving={saving}/>}
+        {page==='travel'&&<TravelMode trip={trip} dates={dates} showBig={d=>setBigText({...d,country:trip.country})} setPage={setPage}/>}
+        {page==='weather'&&<Weather trip={trip}/>}
+        {page==='inbox'&&<Inbox trip={trip} update={updateCurrentTrip} dates={dates} showBig={d=>setBigText({...d,country:trip.country})} userId={user?.id || (hasSupabase ? null : 'local-me')} memberIds={memberIds} profiles={memberProfiles} notify={setToast} canImport={isAdmin} saving={saving}/>}
+        {page==='map'&&<Suspense fallback={<div className="panel empty-state">地圖載入中…</div>}><TripMap trip={trip} update={updateCurrentTrip} dates={dates} showBig={d=>setBigText({...d,country:trip.country})}/></Suspense>}
         {page==='expenses'&&<Expenses trip={trip} update={updateCurrentTrip} memberIds={memberIds} profiles={memberProfiles} userId={user?.id || (hasSupabase ? null : 'local-me')} notify={setToast} saving={saving}/>}
         {page==='packing'&&<Packing trip={trip} update={updateCurrentTrip} userId={user?.id || (hasSupabase ? null : 'local-me')} profiles={memberProfiles} memberIds={memberIds}/>}
         {page==='notes'&&<Notes trip={trip} update={updateCurrentTrip} notify={setToast} saving={saving}/>}
@@ -552,6 +554,7 @@ function TripFormModal({mode,initial,onClose,onSubmit}) {
     title: initial?.title || '',
     subtitle: initial?.subtitle || '',
     destination: initial?.destination || '',
+    country: initial?.country || 'JP',
     startDate: initial?.startDate || today,
     endDate: initial?.endDate || today,
   })
@@ -569,6 +572,10 @@ function TripFormModal({mode,initial,onClose,onSubmit}) {
       <label>行程標題<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：京都賞楓之旅" required/></label>
       <label>副標題（選填）<input value={form.subtitle} onChange={e=>setForm({...form,subtitle:e.target.value})} placeholder="例如：OUR AUTUMN TRIP"/></label>
       <label>目的地<input value={form.destination} onChange={e=>setForm({...form,destination:e.target.value})} placeholder="例如：京都"/></label>
+      <label>國家<select value={form.country} onChange={e=>setForm({...form,country:e.target.value})} required aria-label="選擇國家">
+        {COUNTRIES.map(c=><option key={c.code} value={c.code}>{c.flag} {c.name}（{c.currencySymbol} {c.currency} · {c.languageName}）</option>)}
+      </select></label>
+      <p className="form-hint">記帳幣別和「給店員看」語言會跟著國家走。{mode==='edit'&&initial&&form.country!==initial.country?'改國家不會轉換已記的帳，舊幣別用近似匯率結算。':''}</p>
       <div className="form-row">
         <label>開始日期<input type="date" value={form.startDate} onChange={e=>setForm({...form,startDate:e.target.value})} required/></label>
         <label>結束日期<input type="date" value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})} required/></label>
@@ -599,8 +606,9 @@ function PageHeading({eyebrow,title,desc,extra}) {
 function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
   const memberNames=memberIds.map(id=>displayName(profiles[id],'成員'))
   const count=Object.values(trip.itinerary||{}).flat().length
-  const rate=normalizeRate(trip.exchangeRate)
-  const totalTWD=(trip.expenses||[]).reduce((s,e)=>s+expenseTWD(e,rate),0)
+  const country=countryOf(trip.country)
+  const rate=normalizeRate(trip.exchangeRate,country.defaultExchangeRate)
+  const totalTWD=(trip.expenses||[]).reduce((s,e)=>s+expenseTWD(e,rate,country.currency),0)
   const isTokyo=trip.id===TOKYO_TRIP_ID
   const [coverError,setCoverError]=useState('')
   // 實用優先：今日/最近行程、集合資訊、記帳結算摘要放最上層
@@ -610,7 +618,7 @@ function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
   const focusLabel=focusDate===today?'今日行程':focusDate>today?`最近行程 · ${shortDate(focusDate)}`:`最後一天 · ${shortDate(focusDate)}`
   const homePlace=lodgingPlace(trip.lodging)
   const people=expensePeople(trip.expenses||[],memberIds,profiles,trip.memberUsers||{})
-  const settlements=computeSettlements(expenseTotals(trip.expenses||[],people,rate,v=>resolvePersonKey(v,trip.memberUsers||{})))
+  const settlements=computeSettlements(expenseTotals(trip.expenses||[],people,rate,v=>resolvePersonKey(v,trip.memberUsers||{}),country.currency))
   async function onCover(e){
     const file=e.target.files?.[0]; e.target.value=''
     if(!file)return
@@ -623,9 +631,9 @@ function Home({trip,dates,setPage,update,memberIds=[],profiles={}}) {
       :<div className="hero-cover-default"><span className="hero-cloud hc1"/><span className="hero-cloud hc2"/><LambMark size={128} className="hero-lamb"/><span className="floating-heart">♡</span><span className="floating-sparkle fs1">✦</span></div>}
     <div className="hero-cover-shade"/>
     <div className="hero-cover-copy">
-      <div className="eyebrow hero-eyebrow">{isTokyo?'A LITTLE ESCAPE TO JAPAN':`A LITTLE ESCAPE${trip.destination?` TO ${trip.destination}`:''}`}</div>
+      <div className="eyebrow hero-eyebrow">{`A LITTLE ESCAPE TO ${country.name}`}</div>
       <h1>{trip.title}</h1>
-      <p>{trip.destination?`${trip.destination} · `:''}{rangeLabel(trip)} · {dates.length} 天</p>
+      <p>{country.flag} {country.name}{trip.destination?` · ${trip.destination}`:''} · {rangeLabel(trip)} · {dates.length} 天</p>
       <div className="hero-tags">
         <span className="hero-countdown">{countdownLabel(trip,todayLocal())}</span>
         {trip.flightInfo&&<span><Plane size={14}/> {trip.flightInfo.outbound.code} · {trip.flightInfo.inbound.code}</span>}
@@ -701,23 +709,35 @@ function Itinerary({trip,update,dates,selectedDate,setSelectedDate,showBig,notif
       :<form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD A STOP</div><h3>新增行程</h3><label>時間<select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['上午','中午','下午','晚上','全天','自訂時間'].map(x=><option key={x}>{x}</option>)}</select></label><label>景點／活動<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="想去的地方..." required/></label><label>區域<input value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="例如：淺草"/></label><label>備註<textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder="備註…"/></label><div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setFormOpen(false)}>取消</button><button className="primary-btn" disabled={!form.title.trim()||saving}><Plus size={16}/> {saving?'儲存中…':'加入行程'}</button></div></form>}</div>
   </>;
 }
-function Weather() {
+function Weather({trip}) {
+  const country=countryOf(trip.country)
+  const isTokyo=trip.id===TOKYO_TRIP_ID
+  // 地點：住宿座標優先，其次行程項目座標，最後國家代表城市；東京行維持河口湖（富士山）
+  const lodging=lodgingPlace(trip.lodging)
+  const itemWithCoord=Object.values(trip.itinerary||{}).flat().find(x=>Number.isFinite(Number(x.lat))&&Number.isFinite(Number(x.lng))&&x.lat&&x.lng)
+  const spot=isTokyo
+    ? {name:'河口湖',lat:35.498,lng:138.768,timezone:'Asia/Tokyo'}
+    : lodging?.lat
+      ? {name:lodging.title||'住宿附近',lat:Number(lodging.lat),lng:Number(lodging.lng),timezone:country.timezone}
+      : itemWithCoord
+        ? {name:itemWithCoord.title||country.capital,lat:Number(itemWithCoord.lat),lng:Number(itemWithCoord.lng),timezone:country.timezone}
+        : {name:country.capital,lat:country.lat,lng:country.lng,timezone:country.timezone}
   const [result,setResult]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('')
   async function refresh(){
     setLoading(true);setError('')
     try {
-      const url='https://api.open-meteo.com/v1/forecast?latitude=35.498&longitude=138.768&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum&timezone=Asia%2FTokyo&forecast_days=16'
+      const url=`https://api.open-meteo.com/v1/forecast?latitude=${spot.lat}&longitude=${spot.lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum&timezone=${encodeURIComponent(spot.timezone)}&forecast_days=16`
       const r=await fetch(url);if(!r.ok)throw new Error('天氣服務暫時無法連線');const j=await r.json();setResult(j.daily)
     } catch(e){setError(e.message)} finally{setLoading(false)}
   }
-  useEffect(()=>{refresh()},[])
+  useEffect(()=>{refresh()},[trip.id]) // eslint-disable-line
   const fmt=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`
   const code=c=>c===0?'晴朗':c<=3?'多雲':c<=48?'霧':c<=67?'雨':c<=77?'降雪':c<=82?'陣雨':'雷雨'
-  return <><PageHeading eyebrow="FUJI WEATHER WATCH" title="天氣" desc="出發前再看一次。" extra={<button className="outline-btn" onClick={refresh}><RefreshCw size={15}/> 更新預報</button>}/>
-    <div className="weather-note"><Sparkles size={18}/><div><b>目標：看見完整富士山</b><p>資料：Open-Meteo（河口湖）。太遠的日期不準。</p></div></div>
+  return <><PageHeading eyebrow="WEATHER WATCH" title="天氣" desc="出發前再看一次。" extra={<button className="outline-btn" onClick={refresh}><RefreshCw size={15}/> 更新預報</button>}/>
+    <div className="weather-note"><Sparkles size={18}/><div><b>{isTokyo?'目標：看見完整富士山':`${country.flag} ${country.name} · ${spot.name}天氣`}</b><p>資料：Open-Meteo（{spot.name}）。太遠的日期不準。</p></div></div>
     {loading&&<div className="panel empty-state">載入中…</div>}{error&&<div className="panel error-box">{error}。請稍後再試。</div>}
-    {result&&<><div className="weather-summary panel"><div><div className="eyebrow">KAWAGUCHIKO · YAMANASHI</div><h2>河口湖</h2><p>座標約 35.50°N, 138.77°E</p></div><CloudSun size={48}/></div><div className="weather-grid">{result.time.map((d,i)=><div className={`weather-day ${d==='2027-01-20'?'focus-day':''}`} key={d}><small>{fmt(d)}</small><b>{code(result.weather_code[i])}</b><span>{Math.round(result.temperature_2m_max[i])}° / {Math.round(result.temperature_2m_min[i])}°</span><small>降雨 {result.precipitation_probability_max?.[i]??'—'}%</small><small>降雪 {result.snowfall_sum?.[i]??0} cm</small></div>)}</div></>}
-    <p className="fine-print">預報 ≠ 能見度。出發前 1–3 天再確認。</p>
+    {result&&<><div className="weather-summary panel"><div><div className="eyebrow">{country.name} WEATHER</div><h2>{spot.name}</h2><p>座標約 {spot.lat.toFixed(2)}°, {spot.lng.toFixed(2)}°</p></div><CloudSun size={48}/></div><div className="weather-grid">{result.time.map((d,i)=><div className={`weather-day ${isTokyo&&d==='2027-01-20'?'focus-day':''}`} key={d}><small>{fmt(d)}</small><b>{code(result.weather_code[i])}</b><span>{Math.round(result.temperature_2m_max[i])}° / {Math.round(result.temperature_2m_min[i])}°</span><small>降雨 {result.precipitation_probability_max?.[i]??'—'}%</small><small>降雪 {result.snowfall_sum?.[i]??0} cm</small></div>)}</div></>}
+    <p className="fine-print">預報 ≠ 實際天氣。出發前 1–3 天再確認。</p>
   </>;
 }
 
@@ -1057,12 +1077,15 @@ function ImportModal({trip,onClose,onImport}) {
 }
 function Expenses({trip,update,memberIds=[],profiles={},userId,notify,saving}) {
   const memberUsers=trip.memberUsers||{}
-  const rate=normalizeRate(trip.exchangeRate)
+  const country=countryOf(trip.country)
+  const localCur=country.currency
+  const isLocalTWD=localCur==='TWD'
+  const rate=normalizeRate(trip.exchangeRate,country.defaultExchangeRate)
   const list0=trip.expenses||[]
   // 付款人/分攤選項：正式成員（存 userId）；舊支出名字在結算時併入同一人
   const people=expensePeople(list0,memberIds,profiles,memberUsers)
   const labelOf=key=>people.find(p=>p.key===key)?.label||key
-  const [form,setForm]=useState({title:'',amount:'',currency:'JPY',payer:userId&&memberIds.includes(userId)?userId:(memberIds[0]||''),split:[...memberIds],date:trip.startDate})
+  const [form,setForm]=useState({title:'',amount:'',currency:localCur,payer:userId&&memberIds.includes(userId)?userId:(memberIds[0]||''),split:[...memberIds],date:trip.startDate})
   const [rateInput,setRateInput]=useState(String(rate))
   const [formOpen,setFormOpen]=useState(false)
   const [rateOpen,setRateOpen]=useState(false)
@@ -1081,35 +1104,35 @@ function Expenses({trip,update,memberIds=[],profiles={},userId,notify,saving}) {
   function del(id){update({...trip,expenses:list.filter(x=>x.id!==id)})}
   function saveRate(){
     const next=Number(rateInput)
-    if(!Number.isFinite(next)||next<=0||next>=10){setRateError('匯率要在 0 到 10 之間，例如 0.21。');setRateInput(String(rate));return}
+    if(!Number.isFinite(next)||next<=0||next>=1000){setRateError(`匯率要大於 0，例如 ${country.defaultExchangeRate}。`);setRateInput(String(rate));return}
     setRateError('')
     if(next!==rate)update({...trip,exchangeRate:next})
   }
-  const totalTWD=list.reduce((s,x)=>s+expenseTWD(x,rate),0)
-  const totalJPY=list.filter(x=>expenseCurrency(x)==='JPY').reduce((s,x)=>s+Number(x.amount||0),0)
-  const totals=expenseTotals(list,people,rate,v=>resolvePersonKey(v,memberUsers))
+  const totalTWD=list.reduce((s,x)=>s+expenseTWD(x,rate,localCur),0)
+  const totalLocal=list.filter(x=>expenseCurrency(x,localCur)===localCur).reduce((s,x)=>s+Number(x.amount||0),0)
+  const totals=expenseTotals(list,people,rate,v=>resolvePersonKey(v,memberUsers),localCur)
   const settlements=useMemo(()=>computeSettlements(totals),[list,people.map(p=>p.key).join(','),rate])
   const isTokyo=trip.id===TOKYO_TRIP_ID
-  return <><PageHeading eyebrow="TRIP BUDGET" title="記帳" desc="日圓、台幣都能記，結算換台幣。"/>
-    <div className="expense-total panel"><div><div className="eyebrow">TOTAL EXPENSES</div><small>總額（台幣）</small><strong>{formatTWD(totalTWD)}</strong>{totalJPY>0&&<small>日圓 {formatJPY(totalJPY)} · 匯率 {rate}</small>}</div><Wallet size={38}/></div>
+  return <><PageHeading eyebrow="TRIP BUDGET" title="記帳" desc={isLocalTWD?'台幣記帳，結算台幣。':`${country.currencyName}、台幣都能記，結算換台幣。`}/>
+    <div className="expense-total panel"><div><div className="eyebrow">TOTAL EXPENSES</div><small>總額（台幣）</small><strong>{formatTWD(totalTWD)}</strong>{!isLocalTWD&&totalLocal>0&&<small>{country.currencyName} {formatMoney(totalLocal,localCur)} · 匯率 {rate}</small>}</div><Wallet size={38}/></div>
     <div className="expense-layout"><div>
     {!formOpen
       ?<button type="button" className="primary-btn add-toggle" onClick={()=>setFormOpen(true)}><Plus size={16}/> 新增支出</button>
       :<form className="panel add-panel" onSubmit={add}><div className="eyebrow">ADD EXPENSE</div><h3>新增支出</h3><label>項目<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="例如：晚餐"/></label>
       <div className="form-row amount-row"><label>金額<input required type="number" min="1" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0"/></label>
-      <label>幣別<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="JPY">¥ 日圓 JPY</option><option value="TWD">NT$ 台幣 TWD</option></select></label></div>
-      {form.amount>0&&<p className="form-hint">{form.currency==='JPY'?`¥${Number(form.amount).toLocaleString('ja-JP')} ≈ ${formatTWD(expenseTWD(form,rate))}`:`${formatTWD(form.amount)}（台幣，不換算）`}</p>}
+      <label>幣別<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}>{!isLocalTWD&&<option value={localCur}>{country.currencySymbol} {country.currencyName} {localCur}</option>}<option value="TWD">NT$ 台幣 TWD</option></select></label></div>
+      {form.amount>0&&<p className="form-hint">{form.currency!=='TWD'?`${formatMoney(form.amount,form.currency)} ≈ ${formatTWD(expenseTWD(form,rate,localCur))}`:`${formatTWD(form.amount)}（台幣，不換算）`}</p>}
       <label>付款人<select value={form.payer} onChange={e=>setForm({...form,payer:e.target.value})}>{memberIds.map(id=><option key={id} value={id}>{displayName(profiles[id],'成員')}{id===userId?'（你）':''}</option>)}</select></label><label>分攤成員<div className="check-row">{memberIds.map(id=><label className="check" key={id}><input type="checkbox" checked={form.split.includes(id)} onChange={e=>setForm({...form,split:e.target.checked?[...form.split,id]:form.split.filter(y=>y!==id)})}/><Avatar profile={profiles[id]} size={22}/>{displayName(profiles[id],'成員')}</label>)}</div></label><label>日期<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
       {formError&&<p className="form-error" role="alert">{formError}</p>}
       <div className="form-foot"><button type="button" className="outline-btn" onClick={()=>setFormOpen(false)}>取消</button><button className="primary-btn" disabled={!form.title.trim()||!(Number(form.amount)>0)||!form.split.length||saving}><Plus size={16}/> {saving?'儲存中…':'新增支出'}</button></div></form>}
-    {!rateOpen
-      ?<button type="button" className="outline-btn add-toggle rate-toggle" onClick={()=>setRateOpen(true)}>匯率 1 ¥ = NT$ {rate} · 調整</button>
+    {isLocalTWD?null:!rateOpen
+      ?<button type="button" className="outline-btn add-toggle rate-toggle" onClick={()=>setRateOpen(true)}>匯率 1 {country.currencySymbol} = NT$ {rate} · 調整</button>
       :<div className="panel rate-panel"><div className="eyebrow">EXCHANGE RATE</div><h3>匯率設定</h3>
-      <label className="rate-row">1 日圓 ¥ = <input type="number" step="0.001" min="0.001" value={rateInput} onChange={e=>setRateInput(e.target.value)} onBlur={saveRate} aria-label="匯率"/> 台幣 NT$</label>
-      {rateError?<p className="form-error" role="alert">{rateError}</p>:<p className="form-hint">改完自動儲存。</p>}
+      <label className="rate-row">1 {country.currencyName} {country.currencySymbol} = <input type="number" step="any" min="0" value={rateInput} onChange={e=>setRateInput(e.target.value)} onBlur={saveRate} aria-label="匯率"/> 台幣 NT$</label>
+      {rateError?<p className="form-error" role="alert">{rateError}</p>:<p className="form-hint">近似匯率，可改。改完自動儲存。</p>}
       <button type="button" className="outline-btn" onClick={()=>{saveRate();setRateOpen(false)}}>完成</button></div>}
     </div>
-    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>結算（台幣 NT$）</h3><p className="form-hint">日圓 ¥ 以匯率 {rate} 換台幣；金額四捨五入到元，尾差併入餘額最大的人。</p>{!list.length?<p className="settlement-empty">還沒記帳。{isTokyo?'KKday NT$1,604 可用台幣記。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">已結清。</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate)}<small className="txn-twd">{expenseCurrency(x)==='JPY'?`JPY ≈ ${formatTWD(expenseTWD(x,rate))}`:'TWD'}</small></strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒記帳。</div>}</div></div></div>
+    <div><div className="split-grid" style={{gridTemplateColumns:`repeat(${Math.min(Math.max(totals.length,1),3)},1fr)`}}>{totals.map(x=><div className="split-card panel" key={x.key}>{x.profileId?<Avatar profile={profiles[x.profileId]} size={30}/>:<span>{x.name.slice(0,1)}</span>}<small>{x.name} 已付款</small><b>{formatTWD(x.paid)}</b><small>應分攤</small><b>{formatTWD(x.share)}</b><small className={x.paid-x.share>=0?'positive':'negative'}>{x.paid-x.share>=0?'多付':'尚需分攤'} {formatTWD(Math.abs(x.paid-x.share))}</small></div>)}</div><div className="settlement panel"><div className="eyebrow">SETTLEMENT</div><h3>結算（台幣 NT$）</h3><p className="form-hint">{isLocalTWD?'台幣結算':`${country.currencyName} ${country.currencySymbol} 以匯率 ${rate} 換台幣${country.decimals===0?`（${country.currencyName}無小數）`:''}`}；台幣四捨五入到元，尾差併入餘額最大的人。</p>{!list.length?<p className="settlement-empty">還沒記帳。{isTokyo?'KKday NT$1,604 可用台幣記。':''}</p>:settlements.length?settlements.map((t,i)=><div className="settlement-row" key={i}><span><b>{t.from}</b> 付給 <b>{t.to}</b></span><strong>{formatTWD(t.amount)}</strong></div>):<p className="settlement-empty">已結清。</p>}</div><div className="section-title"><div><div className="eyebrow">TRANSACTIONS</div><h2>支出明細</h2></div></div><div className="transaction-list">{list.map(x=><div className="transaction panel" key={x.id}><div><b>{x.title}</b><small>{x.date} · {labelOf(resolvePersonKey(x.payer,memberUsers))} 付款 · 分攤：{[...new Set((x.split||[]).map(v=>labelOf(resolvePersonKey(v,memberUsers))))].join('、')}</small></div><strong>{formatExpense(x,rate,localCur)}<small className="txn-twd">{expenseCurrency(x,localCur)!=='TWD'?`${expenseCurrency(x,localCur)} ≈ ${formatTWD(expenseTWD(x,rate,localCur))}`:'TWD'}</small></strong><button className="icon-button" onClick={()=>del(x.id)}><Trash2 size={14}/></button></div>)}{!list.length&&<div className="empty-state panel">還沒記帳。</div>}</div></div></div>
   </>;
 }
 function Notes({trip,update,notify,saving}) {

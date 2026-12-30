@@ -346,7 +346,7 @@ export function TripMap({ trip, update, dates, showBig }) {
                   <small className="map-card-meta">{[it.time, it.area].filter(Boolean).join(' · ')}</small>
                   {it.address && <small className="item-address">{it.address}</small>}
                   <div className="item-actions" onClick={e => e.stopPropagation()}>
-                    {canShowBigText(it) && <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(it))}><Type size={12}/> 給店員看</button>}
+                    {canShowBigText(it) && <button type="button" className="mini-btn" onClick={() => showBig(bigTextOf(it, trip.country))}><Type size={12}/> 給店員看</button>}
                     <a className="mini-btn" href={mapsDirectionsUrl(it)} target="_blank" rel="noreferrer">導航 <ExternalLink size={11}/></a>
                   </div>
                 </div>
@@ -385,7 +385,7 @@ export function TripMap({ trip, update, dates, showBig }) {
     {groups.map(([area, list]) => <div className="place-group" key={area}><h3 className="place-group-title">{area}<span>{list.length}</span></h3>
       <div className="place-list">{list.map(place => <div className="place-row panel" key={place.id}><MapPin size={17}/>
         <div className="place-body"><b>{place.name || place.title}</b>{place.address && <small className="item-address">{place.address}</small>}</div>
-        <button className="icon-button" title="給店員看" aria-label="給店員看大字" onClick={() => showBig(bigTextOf(place))}><Type size={15}/></button>
+        <button className="icon-button" title="給店員看" aria-label="給店員看大字" onClick={() => showBig(bigTextOf(place, trip.country))}><Type size={15}/></button>
         <a className="maps-link" href={mapsSearchUrl(place)} target="_blank" rel="noreferrer">Google Maps <ExternalLink size={11}/></a>
         <button className="icon-button" title="刪除這個候選地點" aria-label="刪除候選地點" onClick={() => update(withDeletedSeedIds({ ...trip, places: (trip.places || []).filter(x => x.id !== place.id) }, place.id))}><Trash2 size={15}/></button>
       </div>)}</div></div>)}

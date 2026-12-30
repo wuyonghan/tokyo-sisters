@@ -14,6 +14,7 @@ import {
   normalizeLodging, lodgingPlace, suggestLodgingName, parseCoordinates, itemCoord, isValidCoord, canShowBigText
 } from './lib/features'
 import { displayName } from './lib/members'
+import { countryOf, phrasesFor, PHRASE_LABELS, isChineseLanguage } from './lib/countries'
 
 const uid = () => crypto.randomUUID?.() || String(Date.now() + Math.random())
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -46,27 +47,34 @@ export function resizeImageFile(file, maxW = 1200, ratio = 1.5) {
   })
 }
 
-// 給店員／司機看：全螢幕日文大字，點一下關閉。
-// 名稱/地址若已是日文（含假名）直接顯示；中文則自動翻成日文（/api/translate，結果快取在本機），
-// 原文小字顯示在下方讓自己對照。下方可切換常用日文句子。
-const JA_PHRASES = [
-  { ja: 'すみません、ここへ行きたいです。', zh: '我想去這裡' },
-  { ja: 'すみません、これはどこですか？', zh: '這在哪裡？' },
-  { ja: 'すみません、これを探しています。', zh: '我在找這個' },
-]
+// 給店員／司機看：全螢幕大字，語言依行程國家自動切換（日本日文、韓國韓文…）。
+// 名稱/地址若已是當地語言直接顯示；中文則自動翻譯（/api/translate，結果快取在本機），
+// 原文小字顯示在下方讓自己對照。台灣/香港中文地區直接中文大字，不翻譯。
 const looksJapanese = s => /[぀-ヿ]/.test(s || '')
-const needsJa = s => !!s && /[一-鿿]/.test(s) && !looksJapanese(s)
-async function toJapanese(text) {
-  if (!needsJa(text)) return text
-  const key = `pengqu-ja:${text}`
+const looksKorean = s => /[가-힯]/.test(s || '')
+const looksThai = s => /[฀-๿]/.test(s || '')
+const hasCJK = s => /[一-鿿]/.test(s || '')
+// 已是當地語言就不用翻：日文含假名、韓文含諺文、泰文含泰文字、
+// 簡中/繁中本來就看得懂；其他語言只要不是中文（多半已是英文/當地文）就不翻。
+function needsTranslate(text, language) {
+  if (!text || isChineseLanguage(language)) return false
+  if (language === 'ja') return hasCJK(text) && !looksJapanese(text)
+  if (language === 'ko') return hasCJK(text) && !looksKorean(text)
+  if (language === 'th') return hasCJK(text) && !looksThai(text)
+  if (language === 'zh-CN') return false // 繁中店名簡中也看得懂，大字直接顯示
+  return hasCJK(text)
+}
+async function translateText(text, language) {
+  if (!needsTranslate(text, language)) return text
+  const key = `pengqu-tr:${language}:${text}`
   try {
-    const cached = localStorage.getItem(key)
+    const cached = localStorage.getItem(key) || (language === 'ja' ? localStorage.getItem(`pengqu-ja:${text}`) : null)
     if (cached) return cached
   } catch { /* 快取不可用就直接翻 */ }
   try {
     const r = await fetch('/api/translate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, target: language }),
     })
     const j = await r.json()
     const out = j?.ok ? j.translated?.trim() : ''
@@ -79,55 +87,61 @@ async function toJapanese(text) {
 }
 export function BigTextOverlay({ data, onClose }) {
   const [phrase, setPhrase] = useState(0)
-  const [ja, setJa] = useState(null)
+  const [translated, setTranslated] = useState(null)
   const [copied, setCopied] = useState(false)
+  const country = countryOf(data?.country)
+  const language = country.language
+  const phrases = phrasesFor(language)
   useEffect(() => {
     if (!data) return
-    setPhrase(0); setJa(null)
+    setPhrase(0); setTranslated(null); setCopied(false)
     let alive = true
     ;(async () => {
+      const localTitle = language === 'ja' ? data.titleJa : ''
+      const localAddress = language === 'ja' ? data.addressJa : ''
       const [title, address] = await Promise.all([
-        data.titleJa ? Promise.resolve(data.titleJa) : toJapanese(data.title),
-        data.addressJa ? Promise.resolve(data.addressJa) : toJapanese(data.address || data.area),
+        localTitle ? Promise.resolve(localTitle) : translateText(data.title, language),
+        localAddress ? Promise.resolve(localAddress) : translateText(data.address || data.area, language),
       ])
-      if (alive) setJa({ title, address })
+      if (alive) setTranslated({ title, address })
     })()
     return () => { alive = false }
-  }, [data])
+  }, [data]) // eslint-disable-line
   if (!data) return null
-  const title = ja?.title ?? data.titleJa ?? data.title
-  const address = ja?.address ?? data.addressJa ?? (data.address || data.area)
+  const title = translated?.title ?? (language === 'ja' ? data.titleJa : '') ?? data.title
+  const address = translated?.address ?? (language === 'ja' ? data.addressJa : '') ?? (data.address || data.area)
   const showOriginal = (title !== data.title || address !== (data.address || data.area)) && data.title
-  async function copyJa() {
-    const text = [JA_PHRASES[phrase].ja, title, address].filter(Boolean).join('\n')
+  const translating = !translated && (needsTranslate(data.title, language) || needsTranslate(data.address, language))
+  async function copyText() {
+    const text = [phrases[phrase], title, address].filter(Boolean).join('\n')
     try { await navigator.clipboard.writeText(text); setCopied(true) } catch { setCopied(false) }
   }
-  return <div className="bigtext-overlay" onClick={onClose} role="dialog" aria-label="給店員看（日文）">
+  return <div className="bigtext-overlay" onClick={onClose} role="dialog" aria-label={`給店員看（${country.languageName}）`}>
     <div className="bigtext-card" onClick={e => e.stopPropagation()}>
       <button type="button" className="bigtext-close" onClick={onClose} aria-label="關閉"><X size={22}/></button>
-      <div className="bigtext-phrase">{JA_PHRASES[phrase].ja}</div>
-      <div className="bigtext-title" lang="ja">{title}</div>
-      {address && <div className="bigtext-address" lang="ja">{address}</div>}
-      {!ja && (needsJa(data.title) || needsJa(data.address)) && <div className="bigtext-translating">日文翻譯中…</div>}
+      <div className="bigtext-phrase">{phrases[phrase]}</div>
+      <div className="bigtext-title" lang={language}>{title}</div>
+      {address && <div className="bigtext-address" lang={language}>{address}</div>}
+      {translating && <div className="bigtext-translating">{country.languageName}翻譯中…</div>}
       {data.note && <div className="bigtext-note">{data.note}</div>}
       {showOriginal && <div className="bigtext-original">{data.title}{data.address ? ` · ${data.address}` : ''}</div>}
       <div className="bigtext-phrases" onClick={e => e.stopPropagation()}>
-        {JA_PHRASES.map((p, i) => <button key={p.zh} type="button"
+        {PHRASE_LABELS.map((label, i) => <button key={label} type="button"
           className={`bigtext-phrase-btn${i === phrase ? ' active' : ''}`}
-          onClick={() => setPhrase(i)}>{p.zh}</button>)}
+          onClick={() => setPhrase(i)}>{label}</button>)}
       </div>
       <div className="bigtext-actions">
-        <button type="button" className="primary-btn" onClick={copyJa}>{copied ? '已複製 ♡' : '複製日文店名地址'}</button>
+        <button type="button" className="primary-btn" onClick={copyText}>{copied ? '已複製 ♡' : `複製${country.languageName}店名地址`}</button>
         <button type="button" className="outline-btn" onClick={onClose}>關閉</button>
       </div>
-      <div className="bigtext-label">給店員／司機看</div>
+      <div className="bigtext-label">給店員／司機看 · {country.flag} {country.name}</div>
     </div>
   </div>
 }
-export const bigTextOf = item => ({
+export const bigTextOf = (item, country) => ({
   title: item.name || item.title || '', address: item.address || '', area: item.area || '',
   titleJa: item.nameJa || item.titleJa || '', addressJa: item.addressJa || '',
-  note: item.note || '',
+  note: item.note || '', country: country || item.country || 'JP',
 })
 
 // ---------- 住宿設定（行程層級；設定後每天自動從住宿出發、回住宿） ----------
@@ -241,7 +255,7 @@ function AvatarMini({ profile, label }) {
     : <i>{avatar || '♡'}</i>
 }
 
-function PackingSection({ list, categories, save, userId, profiles, people = [], shared = false, emptyText }) {
+function PackingSection({ list, categories, save, userId, profiles, people = [], shared = false, emptyText, country = 'JP' }) {
   const memberIds = people.map(p => p.id)
   const { done, total, percent } = packingListProgress(list, memberIds)
   const cats = categories.length ? categories : [PACKING_UNCATEGORIZED]
@@ -255,15 +269,15 @@ function PackingSection({ list, categories, save, userId, profiles, people = [],
   const [catDraft, setCatDraft] = useState('')
   const [addingCat, setAddingCat] = useState(false)
   const [newCat, setNewCat] = useState('')
-  const warn = flightWarning(label)
-  const editWarn = flightWarning(editLabel)
+  const warn = flightWarning(label, country)
+  const editWarn = flightWarning(editLabel, country)
   const saveList = next => save(next, categories)
   useEffect(() => { if (!cats.includes(category)) setCategory(cats[0]) }, [cats.join('|')]) // eslint-disable-line
   function add(e) {
     e.preventDefault()
     const name = label.trim()
     if (!name) return
-    const w = flightWarning(name)
+    const w = flightWarning(name, country)
     if (w && !window.confirm(`⚠️ ${name}：${w.text}\n還是要加入嗎？`)) return
     saveList([...list, {
       id: uid(), label: name, category, done: false,
@@ -352,7 +366,7 @@ function PackingSection({ list, categories, save, userId, profiles, people = [],
         {items.map(item => {
           const isDone = packingItemDone(item, memberIds)
           const by = packingDoneBy(item)
-          const w = flightWarning(item.label)
+          const w = flightWarning(item.label, country)
           const assigned = shared && item.assignee && item.assignee !== 'all' ? personOf(item.assignee) : null
           const mineToCheck = !shared || !item.assignee || item.assignee === 'all' || item.assignee === userId
           const checkedByMe = item.assignee === 'all' ? by.includes(userId) : isDone
@@ -463,9 +477,9 @@ export function Packing({ trip, update, userId, profiles = {}, memberIds = [] })
         onClick={() => setTab('shared')}>共用行李<span>{sharedP.done}/{sharedP.total}</span></button>
     </div>
     {tab === 'mine'
-      ? <PackingSection list={mine} categories={mineCats} userId={myId} profiles={profiles} emptyText="清單是空的，自己加吧。"
+      ? <PackingSection country={trip.country} list={mine} categories={mineCats} userId={myId} profiles={profiles} emptyText="清單是空的，自己加吧。"
           save={(next, cats) => update(withPersonalPacking(trip, myId, next, cats))}/>
-      : <PackingSection list={shared} categories={sharedCats} userId={myId} profiles={profiles} people={people} shared emptyText="清單是空的，大家一起加。"
+      : <PackingSection country={trip.country} list={shared} categories={sharedCats} userId={myId} profiles={profiles} people={people} shared emptyText="清單是空的，大家一起加。"
           save={(next, cats) => update({ ...trip, packing: next, packingCategories: cats })}/>}
   </>
 }
@@ -506,7 +520,7 @@ export function TravelMode({ trip, dates, showBig, setPage }) {
             {current.note && <p className="travel-note">{current.note}</p>}
             <div className="travel-actions">
               <a className="primary-btn travel-nav" href={mapsDirectionsUrl(current)} target="_blank" rel="noreferrer"><Navigation size={16}/> 導航去這裡</a>
-              {canShowBigText(current) && <button className="outline-btn" onClick={() => showBig(bigTextOf(current))}><Type size={15}/> 給店員看</button>}
+              {canShowBigText(current) && <button className="outline-btn" onClick={() => showBig(bigTextOf(current, trip.country))}><Type size={15}/> 給店員看</button>}
             </div>
             <div className="travel-step-actions">
               <button type="button" className="outline-btn travel-prev" disabled={index === 0} onClick={() => setIndex(index - 1)}>上一步</button>

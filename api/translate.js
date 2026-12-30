@@ -1,6 +1,7 @@
-// 「給店員看」日文翻譯 — Vercel Serverless Function
-// POST /api/translate  { "text": "澀谷蛋包飯" }  ->  { "ok": true, "translated": "渋谷オムライス" }
-// 透過 Google Translate 公開端點翻譯繁中 -> 日文；失敗時誠實回 ok:false，
+// 「給店員看」翻譯 — Vercel Serverless Function
+// POST /api/translate  { "text": "澀谷蛋包飯" }              -> 日文（預設，向後相容）
+// POST /api/translate  { "text": "明洞烤肉", "target": "ko" } -> 韓文
+// 透過 Google Translate 公開端點翻譯繁中 -> 目標語言；失敗時誠實回 ok:false，
 // 前端會退回顯示原文。只翻譯短文字（地點名稱/地址），不做批次濫用。
 const MAX_TEXT_LENGTH = 300
 const TIMEOUT_MS = 8000
@@ -15,10 +16,12 @@ export default async function handler(req, res) {
     try { body = JSON.parse(body) } catch { body = null }
   }
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
+  const TARGETS = ['ja', 'ko', 'th', 'en', 'vi', 'fr', 'it', 'es', 'zh-CN', 'ms', 'id', 'tl']
+  const target = TARGETS.includes(body?.target) ? body.target : 'ja'
   if (!text || text.length > MAX_TEXT_LENGTH) {
     return res.status(400).json({ ok: false, error: 'invalid_text' })
   }
-  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-TW&tl=ja&dt=t&q='
+  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-TW&tl=' + target + '&dt=t&q='
     + encodeURIComponent(text)
   try {
     const r = await fetch(url, {

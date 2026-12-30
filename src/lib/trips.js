@@ -9,6 +9,7 @@ import { normalizeImportedBatches } from './import-batch.js'
 import { normalizeLodging, normalizePackingByUser, normalizePackingCategoryList, normalizePackingCategoriesByUser } from './features.js'
 import { normalizeMemberUsers } from './inbox.js'
 import { normalizeMemberIds } from './members.js'
+import { countryOf, normalizeCountryCode } from './countries.js'
 
 export const TOKYO_TRIP_ID = 'tokyo-sisters-2027'
 export const MAX_TRIP_DAYS = 60
@@ -68,7 +69,7 @@ export function parseMembers(input) {
   return members
 }
 
-export function createTrip({ title, subtitle = '', destination = '', startDate, endDate, members, creatorId, memberIds } = {}, id) {
+export function createTrip({ title, subtitle = '', destination = '', country, startDate, endDate, members, creatorId, memberIds } = {}, id) {
   const start = isValidDate(startDate) ? startDate : new Date().toISOString().slice(0, 10)
   const end = isValidDate(endDate) && endDate >= start ? endDate : start
   const parsedMembers = parseMembers(members)
@@ -79,6 +80,8 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     title: String(title || '').trim() || '未命名行程',
     subtitle: String(subtitle || '').trim(),
     destination: String(destination || '').trim(),
+    // 國家決定記帳幣別與給店員看語言；舊行程沒有欄位 → 日本（東京行不變）
+    country: normalizeCountryCode(country),
     startDate: start,
     endDate: end,
     // 成員不再手打名字：建立者自動成為正式成員，朋友登入後由管理員同意加入。
@@ -96,7 +99,7 @@ export function createTrip({ title, subtitle = '', destination = '', startDate, 
     packingByUser: {},
     packingCategories: null,
     packingCategoriesByUser: {},
-    exchangeRate: 0.21,
+    exchangeRate: countryOf(country).defaultExchangeRate,
     lodging: null,
     memberUsers: {},
     deletedSeedIds: [],
@@ -110,6 +113,7 @@ export function normalizeTrip(trip) {
     title: trip.title,
     subtitle: trip.subtitle,
     destination: trip.destination,
+    country: trip.country,
     startDate: trip.startDate,
     endDate: trip.endDate,
     members: trip.members
@@ -120,6 +124,7 @@ export function normalizeTrip(trip) {
     title: base.title,
     subtitle: base.subtitle,
     destination: base.destination,
+    country: base.country,
     startDate: base.startDate,
     endDate: base.endDate,
     members: base.members,
@@ -142,8 +147,8 @@ export function normalizeTrip(trip) {
     // 行李分類清單（大標題）：null＝舊資料，從項目分類推導；陣列＝使用者定版，不復活
     packingCategories: normalizePackingCategoryList(trip.packingCategories),
     packingCategoriesByUser: normalizePackingCategoriesByUser(trip.packingCategoriesByUser),
-    exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 10)
-      ? Number(trip.exchangeRate) : 0.21,
+    exchangeRate: (Number.isFinite(Number(trip.exchangeRate)) && Number(trip.exchangeRate) > 0 && Number(trip.exchangeRate) < 1000)
+      ? Number(trip.exchangeRate) : countryOf(base.country).defaultExchangeRate,
     // 住宿設定（舊資料沒有 → null，每天顯示時才衍生出發/回住宿）
     lodging: normalizeLodging(trip.lodging),
     // 身分對應 { 成員名字: userId }（舊資料沒有 → {}，喜歡按鈕先全部鎖定，
